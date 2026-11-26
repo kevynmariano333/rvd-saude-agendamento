@@ -2,7 +2,7 @@ import { EmptyState, Panel, PanelBody, PanelHeader } from "@/components/PortalKi
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { formatCnpj, roleLabel, type PortalRole, homePathFor } from "@/lib/portal";
-import { Ban, Building2, CheckCircle2, KeyRound, Search, ShieldCheck, UserCheck, UserPlus, UsersRound, X } from "lucide-react";
+import { Ban, Building2, CheckCircle2, KeyRound, Mail, Search, ShieldCheck, UserCheck, UserPlus, UsersRound, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { formatarCnpj } from "@shared/recipients";
 import { presencaDe } from "@shared/presenca";
@@ -19,6 +19,7 @@ import SegurancaCard from "../components/SegurancaCard";
 import LinkDeSenhaDialog, { type LinkDeSenha } from "../components/LinkDeSenhaDialog";
 import AvatarDaConta from "../components/AvatarDaConta";
 import CriarUsuarioDialog from "../components/CriarUsuarioDialog";
+import EmailDaContaDialog, { type ContaComEmail } from "../components/EmailDaContaDialog";
 import CaixaDeEntradaDeSugestoes from "../components/CaixaDeEntradaDeSugestoes";
 import { cargoExisteNaEmpresa, ehCargoDeMesa, EMPRESAS, lerEmpresas, nomeCurtoDaEmpresa } from "@shared/empresas";
 
@@ -164,6 +165,7 @@ export default function AccessRequests() {
    * digitado errado, pessoa que saiu — ficava trancada para sempre: não havia
    * por onde ajudar de dentro.
    */
+  const [contaDoEmail, setContaDoEmail] = useState<ContaComEmail | null>(null);
   const gerarLinkDeSenha = trpc.staff.linkDeRedefinicao.useMutation({
     onSuccess: dados => setLinkDeSenha(dados),
     onError: erro => toast.error(erro.message),
@@ -444,6 +446,14 @@ export default function AccessRequests() {
                       );
                     })()}
                     <Button
+                      onClick={() => setContaDoEmail({ id: member.id, name: member.name, email: member.email })}
+                      variant="outline"
+                      className="h-9 rounded-xl border-line px-3.5 text-xs font-bold text-rvd-plum hover:bg-rvd-plum-pale"
+                    >
+                      <Mail className="size-4" />
+                      Corrigir e-mail
+                    </Button>
+                    <Button
                       onClick={() => gerarLinkDeSenha.mutate({ userId: member.id })}
                       disabled={gerarLinkDeSenha.isPending}
                       variant="outline"
@@ -545,6 +555,14 @@ export default function AccessRequests() {
                         e-mail de redefinição não chega, dar a ele o link. */}
                     <div className="flex shrink-0 flex-wrap gap-2">
                     <Button
+                      onClick={() => setContaDoEmail({ id: conta.id, name: conta.name, email: conta.email })}
+                      variant="outline"
+                      className="h-9 rounded-xl border-line px-3.5 text-xs font-bold text-rvd-plum hover:bg-rvd-plum-pale"
+                    >
+                      <Mail className="size-4" />
+                      Corrigir e-mail
+                    </Button>
+                    <Button
                       onClick={() => gerarLinkDeSenha.mutate({ userId: conta.id })}
                       disabled={gerarLinkDeSenha.isPending}
                       variant="outline"
@@ -613,6 +631,7 @@ export default function AccessRequests() {
       <NotasRepetidasCard />
       <BackupCard />
       <LinkDeSenhaDialog link={linkDeSenha} onFechar={() => setLinkDeSenha(null)} />
+      <EmailDaContaDialog conta={contaDoEmail} onFechar={() => setContaDoEmail(null)} />
       <CriarUsuarioDialog open={criarUsuario} onOpenChange={setCriarUsuario} onCriado={() => { void utils.staff.list.invalidate(); void utils.staff.fornecedores.invalidate(); }} />
       </div>
     </PortalLayout>

@@ -99,6 +99,7 @@ import {
   situacaoDosPedidos,
   itensDoPedido,
   setUserRole,
+  setUserEmail,
   setUserEmpresas,
   salvarInscricaoDePush,
   removerInscricaoDePush,
@@ -2638,6 +2639,35 @@ export const appRouter = router({
         await assertAnotherAdminRemains(input.userId, input.role !== "admin");
         await aplicarPerfil(input.userId, input.role);
         return { success: true } as const;
+      }),
+
+    /**
+     * Corrige o e-mail de uma conta.
+     *
+     * O e-mail é o login. Quando o fornecedor cadastra um endereço errado, ele
+     * não entra e o link de senha vai para o lugar errado: sem isto, quem
+     * administra não tinha como consertar de dentro.
+     */
+    alterarEmail: adminProcedure
+      .input(z.object({
+        userId: z.number().int().positive(),
+        email: z.string().trim().email("Informe um e-mail válido.").max(320),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const alvo = await getUserById(input.userId);
+        if (!alvo) throw new TRPCError({ code: "NOT_FOUND", message: "Conta não encontrada." });
+        if (alvo.role === "admin" && alvo.id !== ctx.user.id) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "A conta de outro administrador não se altera por aqui." });
+        }
+        const email = input.email.trim().toLowerCase();
+        const outra = await getUserByEmail(email);
+        if (outra && outra.id !== alvo.id) {
+          throw new TRPCError({ code: "CONFLICT", message: "Este e-mail já está em outra conta." });
+        }
+        if (email === alvo.email?.toLowerCase()) return { success: true, email } as const;
+        await setUserEmail({ userId: alvo.id, email });
+        await registrarAvisoDoSistema("email-alterado", `conta ${alvo.id} · de ${alvo.email ?? "sem e-mail"} para ${email} · alterado pelo usuário ${ctx.user.id}`);
+        return { success: true, email } as const;
       }),
 
     /**
