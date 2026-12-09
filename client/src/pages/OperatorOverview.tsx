@@ -64,9 +64,13 @@ export default function OperatorOverview() {
   const dayOptions = Array.from({ length: daysInMonth }, (_, index) => index + 1);
   // O período é o que o painel está mostrando, e é assim que ele se apresenta.
   const periodLabel = day ? `${day} de ${monthName} de ${year}` : `${monthName} de ${year}`;
+  // No mês que está em curso o gráfico para em hoje: os dias que ainda não
+  // chegaram só ocupariam espaço vazio. Mês passado continua inteiro.
+  const hoje = new Date();
+  const mesEmCurso = hoje.getFullYear() === year && hoje.getMonth() + 1 === month;
   const chartSeries =
     chartScale === "dia"
-      ? (data?.dailyReceived ?? []).map(item => ({ ...item, key: item.day }))
+      ? (data?.dailyReceived ?? []).filter(item => !mesEmCurso || item.day <= hoje.getDate()).map(item => ({ ...item, key: item.day }))
       : (data?.monthlyReceived ?? []).map(item => ({ ...item, key: item.month }));
   // Só entram na legenda as unidades que aparecem no período. Uma série
   // sempre em zero ocupa legenda e não diz nada.
