@@ -1,6 +1,6 @@
 import { faixaDaNota, MINIMO_PARA_RANQUEAR, type NotaDoFornecedor } from "@shared/qualificacaoDoFornecedor";
 import { PainelDeSemAgendamento } from "@/components/DashboardSemAgendamento";
-import { BarraEm3D, barraEm3DStyle, RotuloEm3D } from "@/components/BarraEm3D";
+import { barraEm3DStyle } from "@/components/BarraEm3D";
 import { SegmentedControl } from "@/components/PortalKit";
 import { useTheme } from "@/contexts/ThemeContext";
 import { homePathFor, isPortalSchedulingDesk, type PortalRole } from "@/lib/portal";
@@ -8,7 +8,7 @@ import LoadingTruck from "@/components/LoadingTruck";
 import { trpc } from "@/lib/trpc";
 import AttendanceStatusBadge from "@/components/AttendanceStatusBadge";
 import { CalendarDays, Clock3, PackageCheck, Trophy, UsersRound } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useLocation } from "wouter";
 import PortalLayout from "./PortalLayout";
@@ -49,27 +49,6 @@ export default function OperatorOverview() {
   const chartInk = theme === "dark"
     ? { grid: "#2A303D", axis: "#A6AEC1", axisFaint: "#7C8497", bar: "#3FA47D", barMuted: "#22382F", label: "#58BE97", cursor: "#1E222C", tooltipBg: "#191D27", tooltipLine: "#2A303D" }
     : { grid: "#E5E8EF", axis: "#5A6275", axisFaint: "#8B93A6", bar: "#39c99b", barMuted: "#cfe9dd", label: "#169b75", cursor: "#F6F7FA", tooltipBg: "#FFFFFF", tooltipLine: "#E5E8EF" };
-  /**
-   * A largura que o gráfico tem de verdade.
-   *
-   * É ela que decide se o número cabe em cima de cada barra. Trinta dias vezes
-   * três colunas num notebook não cabe: os números encavalam e o gráfico vira
-   * sujeira. Quando não cabe, os números saem e o balão continua dizendo tudo
-   * — melhor não mostrar do que mostrar ilegível.
-   *
-   * A medida sai de um ref de função, e não de um `useEffect`: o painel passa
-   * pela tela de carregando antes de existir, e um efeito que rodasse ali
-   * acharia o ref vazio e nunca mais mediria nada.
-   */
-  const [larguraDoGrafico, setLarguraDoGrafico] = useState(0);
-  const observador = useRef<ResizeObserver | null>(null);
-  const caixaDoGrafico = useCallback((caixa: HTMLDivElement | null) => {
-    observador.current?.disconnect();
-    if (!caixa) return;
-    observador.current = new ResizeObserver(entradas => setLarguraDoGrafico(entradas[0]?.contentRect.width ?? 0));
-    observador.current.observe(caixa);
-  }, []);
-  useEffect(() => () => observador.current?.disconnect(), []);
   const analytics = trpc.analytics.dashboard.useQuery({ month, year, day: day || undefined });
   const logout = trpc.auth.logout.useMutation({ onSuccess: () => setLocation("/") });
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -94,10 +73,13 @@ export default function OperatorOverview() {
   const unidadesNoGrafico = ["HSH", "MSH", "RVD", "LLT", "Outros"].filter(sigla =>
     chartSeries.some(item => Number((item as Record<string, unknown>)[sigla] ?? 0) > 0),
   );
+  const unidadesVisiveis = unidadesNoGrafico.filter(sigla => !unidadesOcultas.includes(sigla));
+  // O total em cima da barra é o das unidades que estão marcadas na legenda.
+  const seriesDoGrafico = chartSeries.map(item => ({
+    ...item,
+    totalVisivel: unidadesVisiveis.reduce((soma, sigla) => soma + Number((item as Record<string, unknown>)[sigla] ?? 0), 0),
+  }));
   const volumesDoPeriodo = data?.receivedVolumes ?? 0;
-  // Dois dígitos em negrito a dez pixels ocupam uns doze. Abaixo de treze por
-  // barra os números do dia vizinho começam a se tocar.
-  const cabemOsNumeros = larguraDoGrafico / Math.max(1, chartSeries.length * unidadesNoGrafico.length) >= 13;
   const highlightKey = chartScale === "dia" ? (day || null) : month;
   const periodShort = day ? `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}` : monthName;
   return <PortalLayout user={auth.data} title="Dashboard" subtitle="Acompanhe indicadores, recebimentos e prioridades da operação." onLogout={() => logout.mutate()}><div className="space-y-4"><section className="flex flex-col gap-4 panel p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-faint">Visão operacional</p><h2 className="mt-1 font-display text-2xl font-extrabold text-ink first-letter:uppercase">{periodLabel}</h2></div><div className="flex flex-wrap gap-2"><FilterSelect label="Dia" value={day} onChange={value => setDay(Number(value))}><option value={0}>Mês inteiro</option>{dayOptions.map(option => <option key={option} value={option}>{String(option).padStart(2, "0")}</option>)}</FilterSelect><FilterSelect label="Mês" value={month} onChange={value => setMonth(Number(value))}>{MONTHS.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}</FilterSelect><FilterSelect label="Ano" value={year} onChange={value => setYear(Number(value))}>{yearOptions.map(option => <option key={option} value={option}>{option}</option>)}</FilterSelect></div></section><section className="grid gap-4 lg:grid-cols-3"><MetricCard label="Pendentes de Agendamento" value={data?.pendingCount ?? 0} amountCents={data?.pendingTotalCents ?? 0} detail="Aguardam confirmação" icon={Clock3} iconClass="bg-state-wait-bg text-state-wait" /><MetricCard label="Agendadas" value={data?.scheduledCount ?? 0} amountCents={data?.scheduledTotalCents ?? 0} detail={`Confirmadas em ${periodShort}`} icon={CalendarDays} iconClass="bg-rvd-lilac-blue text-rvd-plum" /><MetricCard label="Recebidas" value={data?.receivedCount ?? 0} amountCents={data?.receivedTotalCents ?? 0} detail={`Notas recebidas em ${periodShort}`} icon={PackageCheck} iconClass="bg-state-go-bg text-state-go" /></section><section className="grid gap-4"><section className="panel p-4 shadow-sm sm:p-5"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-faint">Recebimentos</p><h2 className="mt-1 font-display text-xl font-extrabold text-ink">{chartScale === "dia" ? `Notas recebidas por dia em ${monthName}` : `Notas recebidas por mês em ${year}`}</h2></div><SegmentedControl value={chartScale} onChange={setChartScale} options={[{ value: "dia", label: "Por dia" }, { value: "mes", label: "Por mês" }]} className="shrink-0" /></div>{/* O número junto do gráfico: quem quer o valor não deveria ter que passar o mouse barra a barra para somar. */}{Boolean(data?.receivedCount) && <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-3 text-[13px]"><span className="text-ink-soft">Em {periodShort}: <strong className="font-display text-base font-extrabold text-ink">{volumesDoPeriodo.toLocaleString("pt-BR")}</strong> volume(s) em <strong className="font-display text-base font-extrabold text-ink">{(data?.receivedCount ?? 0).toLocaleString("pt-BR")}</strong> nota(s)</span>{(data?.receivedPorUnidade ?? []).filter(unidade => unidade.notas > 0).map(unidade => {
@@ -115,7 +97,7 @@ export default function OperatorOverview() {
                   <strong className="text-ink">{unidade.sigla}</strong> {unidade.notas.toLocaleString("pt-BR")} nota(s) · {unidade.volumes.toLocaleString("pt-BR")} volume(s)
                 </button>
               );
-            })}</div>}<div ref={caixaDoGrafico} className="mt-3 h-72">{chartSeries.some(item => item.total > 0) ? <ResponsiveContainer width="100%" height="100%"><BarChart data={chartSeries} margin={{ top: 22, right: 4, left: -22, bottom: 0 }} barGap={2} barCategoryGap="18%"><CartesianGrid vertical={false} stroke={chartInk.grid} /><XAxis dataKey="label" interval="preserveStartEnd" tickLine={false} axisLine={false} tick={{ fill: chartInk.axis, fontSize: 11 }} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: chartInk.axisFaint, fontSize: 11 }} /><Tooltip cursor={{ fill: chartInk.cursor }} contentStyle={{ borderRadius: 12, background: chartInk.tooltipBg, borderColor: chartInk.tooltipLine, color: "inherit" }} content={<TooltipDoGrafico unidades={unidadesNoGrafico} cores={coresDasUnidades} />} />{unidadesNoGrafico.map(sigla => <Bar key={sigla} dataKey={sigla} name={sigla} fill={coresDasUnidades[sigla]} shape={BarraEm3D as never} hide={unidadesOcultas.includes(sigla)} maxBarSize={26}>{cabemOsNumeros && <LabelList dataKey={sigla} content={RotuloEm3D as never} />}</Bar>)}</BarChart></ResponsiveContainer> : <EmptyChart month={chartScale === "dia" ? monthName : String(year)} />}</div></section><section className="panel p-4 shadow-sm sm:p-5"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-faint">Fornecedores</p><h2 className="mt-1 font-display text-xl font-extrabold text-ink">{visaoDoRanking === "volume" ? "Notas recebidas no período" : "Qualificação no período"}</h2></div><span className="rounded-xl bg-rvd-plum-pale p-2.5 text-rvd-plum"><Trophy className="size-5" /></span></div><SegmentedControl value={visaoDoRanking} onChange={setVisaoDoRanking} options={[{ value: "qualificacao", label: "Qualificação" }, { value: "volume", label: "Volume" }]} className="mt-4" />{visaoDoRanking === "volume" ? (data?.topSuppliers.length ? <ol className="mt-3 divide-y divide-line">{data.topSuppliers.map((supplier, index) => <li key={supplier.name} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rvd-plum-pale text-sm font-extrabold text-rvd-plum">{index + 1}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-rvd-plum">{supplier.name}</span><span className="mt-0.5 block text-xs text-ink-soft">Fornecedor</span></span><span className="text-right"><span className="block text-lg font-extrabold text-rvd-plum">{supplier.notesReceived}</span><span className="block text-[10px] font-bold uppercase tracking-wide text-ink-soft">notas</span></span></li>)}</ol> : <EmptyRanking month={periodLabel} />) : <RankingDeQualificacao linhas={data?.qualificacao ?? []} periodo={periodLabel} />}</section></section><PainelDeSemAgendamento month={month} year={year} day={day} /></div></PortalLayout>;
+            })}</div>}<div className="mt-3 h-72">{chartSeries.some(item => item.total > 0) ? <ResponsiveContainer width="100%" height="100%"><BarChart data={seriesDoGrafico} margin={{ top: 22, right: 8, left: 0, bottom: 0 }} barCategoryGap="24%"><CartesianGrid vertical={false} stroke={chartInk.grid} strokeDasharray="3 3" /><XAxis dataKey="label" interval="preserveStartEnd" tickLine={false} axisLine={false} tick={{ fill: chartInk.axis, fontSize: 11 }} /><YAxis allowDecimals={false} width={32} tickLine={false} axisLine={false} tick={{ fill: chartInk.axisFaint, fontSize: 11 }} /><Tooltip cursor={{ fill: chartInk.cursor }} contentStyle={{ borderRadius: 12, background: chartInk.tooltipBg, borderColor: chartInk.tooltipLine, color: "inherit" }} content={<TooltipDoGrafico unidades={unidadesNoGrafico} cores={coresDasUnidades} />} />{unidadesVisiveis.map((sigla, indice) => { const ultima = indice === unidadesVisiveis.length - 1; return (<Bar key={sigla} dataKey={sigla} name={sigla} stackId="dia" fill={coresDasUnidades[sigla]} stroke={chartInk.tooltipBg} strokeWidth={1} maxBarSize={30} radius={ultima ? [4, 4, 0, 0] : [0, 0, 0, 0]}>{ultima && <LabelList dataKey="totalVisivel" position="top" formatter={(valor: number) => (valor > 0 ? String(valor) : "")} style={{ fill: chartInk.axis, fontSize: 11, fontWeight: 700 }} />}</Bar>);})}</BarChart></ResponsiveContainer> : <EmptyChart month={chartScale === "dia" ? monthName : String(year)} />}</div></section><section className="panel p-4 shadow-sm sm:p-5"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-faint">Fornecedores</p><h2 className="mt-1 font-display text-xl font-extrabold text-ink">{visaoDoRanking === "volume" ? "Notas recebidas no período" : "Qualificação no período"}</h2></div><span className="rounded-xl bg-rvd-plum-pale p-2.5 text-rvd-plum"><Trophy className="size-5" /></span></div><SegmentedControl value={visaoDoRanking} onChange={setVisaoDoRanking} options={[{ value: "qualificacao", label: "Qualificação" }, { value: "volume", label: "Volume" }]} className="mt-4" />{visaoDoRanking === "volume" ? (data?.topSuppliers.length ? <ol className="mt-3 divide-y divide-line">{data.topSuppliers.map((supplier, index) => <li key={supplier.name} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rvd-plum-pale text-sm font-extrabold text-rvd-plum">{index + 1}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-rvd-plum">{supplier.name}</span><span className="mt-0.5 block text-xs text-ink-soft">Fornecedor</span></span><span className="text-right"><span className="block text-lg font-extrabold text-rvd-plum">{supplier.notesReceived}</span><span className="block text-[10px] font-bold uppercase tracking-wide text-ink-soft">notas</span></span></li>)}</ol> : <EmptyRanking month={periodLabel} />) : <RankingDeQualificacao linhas={data?.qualificacao ?? []} periodo={periodLabel} />}</section></section><PainelDeSemAgendamento month={month} year={year} day={day} /></div></PortalLayout>;
 }
 
 /**
