@@ -317,7 +317,7 @@ export default function PortalLayout({
   return (
     <div className="min-h-screen bg-canvas">
       <header className="sticky top-0 z-50 border-b border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-4 px-5 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-[1920px] items-center gap-4 px-5 sm:px-8">
           <button onClick={() => go(homePath)} className="flex shrink-0 items-center gap-2.5 text-left">
             {/* As letras do RVD e o nome do sistema são a mesma marca, e não
                 duas coisas soltas lado a lado. */}
@@ -795,7 +795,7 @@ export default function PortalLayout({
       </header>
 
       <main>
-        <div className="mx-auto max-w-[1440px] px-5 py-7 sm:px-8 lg:px-10">
+        <div className="mx-auto max-w-[1920px] px-5 py-7 sm:px-8 lg:px-10">
           <div className="flex flex-col gap-3 pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{title}</h1>
@@ -810,7 +810,7 @@ export default function PortalLayout({
           semana de uso e não tinha resposta em lugar nenhum da tela. Fica no
           rodapé, que é onde se procura, e não disputa espaço com o trabalho. */}
       <footer className="mt-4 border-t border-line bg-surface">
-        <div className="mx-auto flex max-w-[1440px] flex-col items-center gap-5 px-5 py-6 sm:flex-row sm:justify-between sm:px-8 lg:px-10">
+        <div className="mx-auto flex max-w-[1920px] flex-col items-center gap-5 px-5 py-6 sm:flex-row sm:justify-between sm:px-8 lg:px-10">
           <div className="flex items-center gap-4">
             <img src="/RVD-Saude.png" alt="RVD Saúde" className="h-10 w-auto object-contain" />
             <span aria-hidden className="h-8 w-px bg-line" />
