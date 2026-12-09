@@ -23,6 +23,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   MessageCircle,
   MessageSquarePlus,
@@ -42,6 +43,7 @@ import { toast } from "sonner";
 import { useTheme, type ThemeChoice } from "../contexts/ThemeContext";
 import ChangeNameDialog from "../components/ChangeNameDialog";
 import ChangePasswordDialog from "../components/ChangePasswordDialog";
+import EmailsDeAvisoDialog from "../components/EmailsDeAvisoDialog";
 import { useLocation } from "wouter";
 import { MARCA } from "@shared/marca";
 import { useEmpresaDoUsuario } from "@/lib/empresaDoUsuario";
@@ -86,6 +88,7 @@ export default function PortalLayout({
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [nameOpen, setNameOpen] = useState(false);
+  const [avisosAbertos, setAvisosAbertos] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [sugestaoAberta, setSugestaoAberta] = useState(false);
   const [location, setLocation] = useLocation();
@@ -765,6 +768,21 @@ export default function PortalLayout({
                 <KeyRound className="size-4" />
                 Alterar senha
               </Button>
+              {/* Os avisos de agendamento são do fornecedor: só ele escolhe
+                  quem mais os recebe. */}
+              {role === "supplier" && (
+                <Button
+                  onClick={() => {
+                    setProfileOpen(false);
+                    setAvisosAbertos(true);
+                  }}
+                  variant="ghost"
+                  className="mt-1 w-full justify-start text-ink-soft hover:bg-canvas hover:text-ink"
+                >
+                  <Mail className="size-4" />
+                  E-mails de aviso
+                </Button>
+              )}
               {/* Para quem é de dentro, a caixa de sugestões mora aqui: um
                   botão flutuante na tela de trabalho atrapalha quem passa o
                   dia nela. O fornecedor, que entra de vez em quando, continua
@@ -831,6 +849,7 @@ export default function PortalLayout({
       </footer>
       <ChangeNameDialog open={nameOpen} onOpenChange={setNameOpen} currentName={user.name ?? ""} />
       <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
+      {role === "supplier" && <EmailsDeAvisoDialog open={avisosAbertos} onOpenChange={setAvisosAbertos} />}
       {/* O fornecedor entra de vez em quando e não conhece os cantos do
           portal: para ele o botão fica à vista, pequeno e no canto. Quem é de
           dentro passa o dia nesta tela e acha a mesma caixa pelo menu da

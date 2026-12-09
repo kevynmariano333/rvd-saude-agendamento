@@ -610,6 +610,37 @@ describe("procedures de agendamento", () => {
     expect(mensagem.text).toContain("Rua Antônio Mestriner, 194");
   });
 
+  it("manda o aviso de agendamento também para os e-mails extras do fornecedor", async () => {
+    // O login costuma ser de uma pessoa só: o comercial e a logística cadastrados
+    // como e-mails de aviso ficam sabendo da data sem depender dela.
+    const { sendMail } = await import("./_core/mailer");
+    mocks.getAppointmentById.mockResolvedValue({ id: 7, supplierId: 12, status: "pending", scheduledFor: new Date() });
+    mocks.scheduleAppointment.mockResolvedValue({ id: 7, supplierId: 12, status: "scheduled", invoiceNumber: "1", purchaseOrder: null, scheduledFor: new Date(Date.now() + 86_400_000), recipientCnpj: null, invoiceSupplierName: null });
+    mocks.getUserById.mockResolvedValue({ id: 12, role: "supplier", email: "login@fornecedor.com", emailsDeAviso: "comercial@fornecedor.com,logistica@fornecedor.com" });
+    const caller = appRouter.createCaller(context("operator"));
+    await caller.appointments.schedule({ appointmentId: 7, scheduledFor: new Date(Date.now() + 86_400_000).toISOString() });
+    await new Promise(resolve => setImmediate(resolve));
+    const enviados = (sendMail as unknown as { mock: { calls: { to: string }[][] } }).mock.calls.map(chamada => chamada[0].to);
+    expect(enviados).toEqual(expect.arrayContaining(["login@fornecedor.com", "comercial@fornecedor.com", "logistica@fornecedor.com"]));
+    expect(mocks.registrarNoHistorico).toHaveBeenCalledWith(expect.objectContaining({ eventNote: expect.stringContaining("comercial@fornecedor.com") }));
+  });
+
+  it("um e-mail extra que falha não impede o aviso de chegar aos outros", async () => {
+    const { sendMail } = await import("./_core/mailer");
+    const envio = sendMail as unknown as { mockImplementation: (f: (entrada: { to: string }) => Promise<void>) => void; mockReset: () => void; mockResolvedValue: (v: undefined) => void };
+    envio.mockImplementation(async entrada => { if (entrada.to === "errado@fornecedor.com") throw new Error("caixa inexistente"); });
+    mocks.getAppointmentById.mockResolvedValue({ id: 7, supplierId: 12, status: "pending", scheduledFor: new Date() });
+    mocks.scheduleAppointment.mockResolvedValue({ id: 7, supplierId: 12, status: "scheduled", invoiceNumber: "1", purchaseOrder: null, scheduledFor: new Date(Date.now() + 86_400_000), recipientCnpj: null, invoiceSupplierName: null });
+    mocks.getUserById.mockResolvedValue({ id: 12, role: "supplier", email: "login@fornecedor.com", emailsDeAviso: "errado@fornecedor.com" });
+    const caller = appRouter.createCaller(context("operator"));
+    await caller.appointments.schedule({ appointmentId: 7, scheduledFor: new Date(Date.now() + 86_400_000).toISOString() });
+    await new Promise(resolve => setImmediate(resolve));
+    expect(mocks.registrarNoHistorico).toHaveBeenCalledWith(expect.objectContaining({ eventNote: expect.stringContaining("avisado por e-mail para login@fornecedor.com") }));
+    expect(mocks.registrarNoHistorico).toHaveBeenCalledWith(expect.objectContaining({ eventNote: expect.stringContaining("não entregue em errado@fornecedor.com") }));
+    envio.mockReset();
+    envio.mockResolvedValue(undefined);
+  });
+
   it("não deixa uma falha de e-mail derrubar o agendamento", async () => {
     // A data já está gravada quando o aviso sai: problema no envio não pode
     // desfazer o que a doca combinou.

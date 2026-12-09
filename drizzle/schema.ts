@@ -127,6 +127,13 @@ export const users = mysqlTable(
      * vazio é lido como Amil, porque o portal nasceu só com ela.
      */
     empresasOperadas: varchar("empresasOperadas", { length: 30 }),
+    /**
+     * E-mails extras que recebem os avisos do fornecedor — agendamento,
+     * remarcação e recusa —, além do e-mail de login. O login não muda por
+     * aqui: o comercial e a logística do fornecedor passam a saber da data sem
+     * precisar da senha. Separados por vírgula, no máximo três.
+     */
+    emailsDeAviso: varchar("emailsDeAviso", { length: 1000 }),
     accessStatus: mysqlEnum("accessStatus", userAccessStatuses).default("approved").notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

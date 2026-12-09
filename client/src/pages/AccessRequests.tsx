@@ -20,6 +20,7 @@ import LinkDeSenhaDialog, { type LinkDeSenha } from "../components/LinkDeSenhaDi
 import AvatarDaConta from "../components/AvatarDaConta";
 import CriarUsuarioDialog from "../components/CriarUsuarioDialog";
 import EmailDaContaDialog, { type ContaComEmail } from "../components/EmailDaContaDialog";
+import EmailsDeAvisoDialog, { type ContaComAvisos } from "../components/EmailsDeAvisoDialog";
 import CaixaDeEntradaDeSugestoes from "../components/CaixaDeEntradaDeSugestoes";
 import { cargoExisteNaEmpresa, ehCargoDeMesa, EMPRESAS, lerEmpresas, nomeCurtoDaEmpresa } from "@shared/empresas";
 
@@ -166,6 +167,7 @@ export default function AccessRequests() {
    * por onde ajudar de dentro.
    */
   const [contaDoEmail, setContaDoEmail] = useState<ContaComEmail | null>(null);
+  const [contaDosAvisos, setContaDosAvisos] = useState<ContaComAvisos | null>(null);
   const gerarLinkDeSenha = trpc.staff.linkDeRedefinicao.useMutation({
     onSuccess: dados => setLinkDeSenha(dados),
     onError: erro => toast.error(erro.message),
@@ -563,6 +565,14 @@ export default function AccessRequests() {
                       Corrigir e-mail
                     </Button>
                     <Button
+                      onClick={() => setContaDosAvisos({ id: conta.id, name: conta.name, email: conta.email, emailsDeAviso: conta.emailsDeAviso })}
+                      variant="outline"
+                      className="h-9 rounded-xl border-line px-3.5 text-xs font-bold text-rvd-plum hover:bg-rvd-plum-pale"
+                    >
+                      <Mail className="size-4" />
+                      E-mails de aviso
+                    </Button>
+                    <Button
                       onClick={() => gerarLinkDeSenha.mutate({ userId: conta.id })}
                       disabled={gerarLinkDeSenha.isPending}
                       variant="outline"
@@ -632,6 +642,7 @@ export default function AccessRequests() {
       <BackupCard />
       <LinkDeSenhaDialog link={linkDeSenha} onFechar={() => setLinkDeSenha(null)} />
       <EmailDaContaDialog conta={contaDoEmail} onFechar={() => setContaDoEmail(null)} />
+      <EmailsDeAvisoDialog open={Boolean(contaDosAvisos)} onOpenChange={aberto => { if (!aberto) setContaDosAvisos(null); }} conta={contaDosAvisos} />
       <CriarUsuarioDialog open={criarUsuario} onOpenChange={setCriarUsuario} onCriado={() => { void utils.staff.list.invalidate(); void utils.staff.fornecedores.invalidate(); }} />
       </div>
     </PortalLayout>

@@ -100,6 +100,7 @@ import {
   itensDoPedido,
   setUserRole,
   setUserEmail,
+  setUserEmailsDeAviso,
   setUserEmpresas,
   salvarInscricaoDePush,
   removerInscricaoDePush,
@@ -126,6 +127,7 @@ import { ENV } from "./_core/env";
 import { limparFalhas, registrarFalha, segundosDeEspera } from "./loginThrottle";
 import { estadoDasContasDeTeste } from "./contasDeTeste";
 import { createAppointmentValidationToken, readAppointmentValidationToken } from "./appointmentValidation";
+import { destinatariosDoAviso, gravarEmailsDeAviso, lerEmailsDeAviso, prepararEmailsDeAviso } from "../shared/emailsDeAviso";
 import { buildResetUrl, createResetToken, enderecoDoPortal, hashResetToken, isResetTokenUsable, resetEmailContent, resetTokenExpiry } from "./passwordReset";
 import { caminhoDoEnvio, descricaoDoDestino, isMailerConfigured, remetente, sendMail } from "./_core/mailer";
 import { conteudoDoAcessoLiberado } from "./emailDeAcesso";
@@ -496,7 +498,9 @@ async function avisarFornecedorDoAgendamento(agendamento: { id: number; supplier
     return;
   }
   const fornecedor = await getUserById(agendamento.supplierId);
-  if (!fornecedor?.email) {
+  // O e-mail de login e os e-mails extras de aviso que a conta cadastrou.
+  const destinatarios = fornecedor ? destinatariosDoAviso(fornecedor) : [];
+  if (!destinatarios.length) {
     await registrar("Aviso de agendamento não enviado: o fornecedor não tem e-mail cadastrado.");
     return;
   }
@@ -508,13 +512,31 @@ async function avisarFornecedorDoAgendamento(agendamento: { id: number; supplier
     supplierName: agendamento.invoiceSupplierName,
     remarcado,
   });
-  try {
-    await sendMail({ to: fornecedor.email, ...conteudo });
-    await registrar(`${remarcado ? "Remarcação" : "Agendamento"} avisado por e-mail para ${fornecedor.email}.`);
-  } catch (erro) {
-    console.error("[Agendamento] falha ao enviar o aviso ao fornecedor:", erro);
-    await registrar(`Aviso de agendamento não entregue em ${fornecedor.email}.`);
+  const { entregues, falharam } = await enviarParaCada(destinatarios, conteudo, "[Agendamento]");
+  if (entregues.length) await registrar(`${remarcado ? "Remarcação" : "Agendamento"} avisado por e-mail para ${entregues.join(", ")}.`);
+  if (falharam.length) await registrar(`Aviso de agendamento não entregue em ${falharam.join(", ")}.`);
+}
+
+/**
+ * Manda a mesma mensagem para cada endereço, um de cada vez.
+ *
+ * Um envio por destinatário, e não todos no mesmo "para": um endereço extra
+ * digitado errado não pode impedir o aviso de chegar ao login, e cada
+ * fornecedor não precisa ver o e-mail do colega.
+ */
+async function enviarParaCada(destinatarios: string[], conteudo: Omit<Parameters<typeof sendMail>[0], "to">, origem: string) {
+  const entregues: string[] = [];
+  const falharam: string[] = [];
+  for (const destinatario of destinatarios) {
+    try {
+      await sendMail({ to: destinatario, ...conteudo });
+      entregues.push(destinatario);
+    } catch (erro) {
+      console.error(`${origem} falha ao enviar o aviso para ${destinatario}:`, erro);
+      falharam.push(destinatario);
+    }
   }
+  return { entregues, falharam };
 }
 
 /**
@@ -558,7 +580,8 @@ async function avisarFornecedorDaRecusa(
     await registrar("Aviso de recusa não enviado: esta nota não está no nome de uma conta de fornecedor.");
     return;
   }
-  if (!fornecedor?.email) {
+  const destinatarios = fornecedor ? destinatariosDoAviso(fornecedor) : [];
+  if (!destinatarios.length) {
     await registrar("Aviso de recusa não enviado: o fornecedor não tem e-mail cadastrado.");
     return;
   }
@@ -573,13 +596,9 @@ async function avisarFornecedorDaRecusa(
     descricao: recusa.descricao,
     recusadaEm: new Date(),
   });
-  try {
-    await sendMail({ to: fornecedor.email, ...conteudo });
-    await registrar(`Recusa avisada por e-mail para ${fornecedor.email}.`);
-  } catch (erro) {
-    console.error("[Recusa] falha ao enviar o aviso ao fornecedor:", erro);
-    await registrar(`Aviso de recusa não entregue em ${fornecedor.email}.`);
-  }
+  const { entregues, falharam } = await enviarParaCada(destinatarios, conteudo, "[Recusa]");
+  if (entregues.length) await registrar(`Recusa avisada por e-mail para ${entregues.join(", ")}.`);
+  if (falharam.length) await registrar(`Aviso de recusa não entregue em ${falharam.join(", ")}.`);
 }
 
 /** O que basta saber da requisição para montar um link: os cabeçalhos. */
@@ -858,6 +877,26 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         await definirSituacaoDoUsuario({ userId: ctx.user.id, situacao: input.situacao });
         return { situacao: input.situacao } as const;
+      }),
+    /** Os e-mails extras que recebem os avisos desta conta de fornecedor. */
+    emailsDeAviso: protectedProcedure.query(({ ctx }) => ({
+      login: ctx.user.email,
+      extras: lerEmailsDeAviso(ctx.user.emailsDeAviso),
+    })),
+    /**
+     * O fornecedor escolhe quem mais recebe os avisos de agendamento,
+     * remarcação e recusa. Só o fornecedor: os avisos são dele.
+     */
+    salvarEmailsDeAviso: protectedProcedure
+      .input(z.object({ emails: z.array(z.string().max(320)).max(10) }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "supplier") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Os e-mails de aviso são da conta do fornecedor." });
+        }
+        const preparados = prepararEmailsDeAviso(input.emails, ctx.user.email);
+        if (!preparados.ok) throw new TRPCError({ code: "BAD_REQUEST", message: preparados.erro });
+        await setUserEmailsDeAviso({ userId: ctx.user.id, emailsDeAviso: gravarEmailsDeAviso(preparados.emails) });
+        return { extras: preparados.emails };
       }),
     updateName: protectedProcedure
       .input(z.object({ name: z.string().trim().min(2, "Informe o nome.").max(255) }))
@@ -2642,6 +2681,26 @@ export const appRouter = router({
         return { success: true } as const;
       }),
 
+    /**
+     * Os e-mails extras de aviso de um fornecedor, pelo administrador.
+     *
+     * Para ajudar quem não acha o menu da própria conta. Mesmas regras de
+     * quando o fornecedor faz sozinho.
+     */
+    emailsDeAviso: adminProcedure
+      .input(z.object({ userId: z.number().int().positive(), emails: z.array(z.string().max(320)).max(10) }))
+      .mutation(async ({ ctx, input }) => {
+        const alvo = await getUserById(input.userId);
+        if (!alvo) throw new TRPCError({ code: "NOT_FOUND", message: "Conta não encontrada." });
+        if (alvo.role !== "supplier") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Só conta de fornecedor tem e-mails de aviso." });
+        }
+        const preparados = prepararEmailsDeAviso(input.emails, alvo.email);
+        if (!preparados.ok) throw new TRPCError({ code: "BAD_REQUEST", message: preparados.erro });
+        await setUserEmailsDeAviso({ userId: alvo.id, emailsDeAviso: gravarEmailsDeAviso(preparados.emails) });
+        await registrarAvisoDoSistema("emails-de-aviso", `conta ${alvo.id} · ${preparados.emails.length} e-mail(s) extra(s) · alterado pelo usuário ${ctx.user.id}`);
+        return { extras: preparados.emails };
+      }),
     /**
      * Corrige o e-mail de uma conta.
      *

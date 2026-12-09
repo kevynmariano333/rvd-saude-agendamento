@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getUserById: vi.fn(),
   getUserByEmail: vi.fn(),
   setUserEmail: vi.fn(),
+  setUserEmailsDeAviso: vi.fn(),
   registrarAvisoDoSistema: vi.fn(),
 }));
 
@@ -72,5 +73,41 @@ describe("staff.alterarEmail", () => {
   it("só o administrador altera o e-mail", async () => {
     await expect(como(usuario("operator", 2)).staff.alterarEmail({ userId: 50, email: "novo@x.com" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(mocks.setUserEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("e-mails de aviso", () => {
+  it("o fornecedor grava os próprios e-mails extras, limpos", async () => {
+    const eu = { ...usuario("supplier", 50), email: "login@fornecedor.com" } as User;
+    const resposta = await como(eu).auth.salvarEmailsDeAviso({ emails: [" Comercial@Fornecedor.com ", "login@fornecedor.com", ""] });
+    expect(resposta.extras).toEqual(["comercial@fornecedor.com"]);
+    expect(mocks.setUserEmailsDeAviso).toHaveBeenCalledWith({ userId: 50, emailsDeAviso: "comercial@fornecedor.com" });
+  });
+
+  it("recusa e-mail mal escrito e não grava nada", async () => {
+    const eu = { ...usuario("supplier", 50), email: "login@fornecedor.com" } as User;
+    await expect(como(eu).auth.salvarEmailsDeAviso({ emails: ["sem-arroba"] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.setUserEmailsDeAviso).not.toHaveBeenCalled();
+  });
+
+  it("quem não é fornecedor não grava e-mails de aviso na própria conta", async () => {
+    await expect(como(usuario("operator", 2)).auth.salvarEmailsDeAviso({ emails: ["a@x.com"] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.setUserEmailsDeAviso).not.toHaveBeenCalled();
+  });
+
+  it("o administrador grava os e-mails de aviso de um fornecedor", async () => {
+    const resposta = await como(usuario("admin", 1)).staff.emailsDeAviso({ userId: 50, emails: ["a@x.com", "b@x.com"] });
+    expect(resposta.extras).toEqual(["a@x.com", "b@x.com"]);
+    expect(mocks.setUserEmailsDeAviso).toHaveBeenCalledWith({ userId: 50, emailsDeAviso: "a@x.com,b@x.com" });
+  });
+
+  it("o administrador não põe e-mails de aviso em conta que não é de fornecedor", async () => {
+    mocks.getUserById.mockResolvedValue({ ...fornecedor, role: "operator" });
+    await expect(como(usuario("admin", 1)).staff.emailsDeAviso({ userId: 50, emails: ["a@x.com"] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(mocks.setUserEmailsDeAviso).not.toHaveBeenCalled();
+  });
+
+  it("só o administrador usa a porta do administrador", async () => {
+    await expect(como(usuario("operator", 2)).staff.emailsDeAviso({ userId: 50, emails: ["a@x.com"] })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

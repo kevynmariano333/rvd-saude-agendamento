@@ -1997,6 +1997,7 @@ export async function listSupplierAccounts() {
       id: users.id,
       name: users.name,
       email: users.email,
+      emailsDeAviso: users.emailsDeAviso,
       companyName: users.companyName,
       companyCnpj: users.companyCnpj,
       companyId: users.companyId,
@@ -2034,6 +2035,12 @@ export async function setUserRole(input: { userId: number; role: UserRole }) {
   const db = await getDb();
   if (!db) return;
   await db.update(users).set({ role: input.role }).where(eq(users.id, input.userId));
+}
+
+export async function setUserEmailsDeAviso(input: { userId: number; emailsDeAviso: string | null }) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(users).set({ emailsDeAviso: input.emailsDeAviso }).where(eq(users.id, input.userId));
 }
 
 export async function setUserEmail(input: { userId: number; email: string }) {
