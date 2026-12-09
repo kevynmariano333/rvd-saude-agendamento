@@ -109,6 +109,14 @@ export function canRescueAppointment(status: AppointmentStatus) {
   return status === "rejected";
 }
 
+/**
+ * Quem pode resgatar uma nota recusada: a doca, que a recusou, e o planejamento,
+ * que cuida da fila. Quem só consulta não resgata.
+ */
+export function podeResgatarNota(role: UserRole) {
+  return isOperator(role) || role === "planejador";
+}
+
 export function canTransitionAppointment(
   current: AppointmentStatus,
   next: Exclude<AppointmentStatus, "pending">

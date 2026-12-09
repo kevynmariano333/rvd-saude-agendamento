@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canConfirmSchedule, canMoveAppointmentStatus, canTreatBacklog, ehSomenteLeitura, podeExecutar, canRequestAppointment, canRescueAppointment, canScheduleAppointment, canSuggestSchedule, canTransitionAppointment, isOperator, isSchedulingDesk } from "./permissions";
+import { canConfirmSchedule, canMoveAppointmentStatus, canTreatBacklog, ehSomenteLeitura, podeExecutar, canRequestAppointment, canRescueAppointment, podeResgatarNota, canScheduleAppointment, canSuggestSchedule, canTransitionAppointment, isOperator, isSchedulingDesk } from "./permissions";
 import { buildScopeIds, isWithinScope } from "./supplierScope";
 
 describe("regras de perfil e status", () => {
@@ -113,5 +113,16 @@ describe("planejador", () => {
     expect(isSchedulingDesk("portaria")).toBe(false);
     expect(isSchedulingDesk("operacao")).toBe(false);
     expect(isSchedulingDesk("supplier")).toBe(false);
+  });
+});
+
+describe("resgate de nota recusada", () => {
+  it("deixa a doca e o planejamento resgatar, e barra quem só consulta", () => {
+    expect(podeResgatarNota("operator")).toBe(true);
+    expect(podeResgatarNota("admin")).toBe(true);
+    expect(podeResgatarNota("planejador")).toBe(true);
+    expect(podeResgatarNota("planejador_leitura")).toBe(false);
+    expect(podeResgatarNota("portaria")).toBe(false);
+    expect(podeResgatarNota("supplier")).toBe(false);
   });
 });

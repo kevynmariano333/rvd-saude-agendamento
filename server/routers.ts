@@ -105,7 +105,7 @@ import {
   removerInscricaoDePush,
 } from "./db";
 import { supplierNameRule } from "../shared/attendanceFields";
-import { canApplySuggestion, canMoveAppointmentStatus, canRequestAppointment, canRescueAppointment, canScheduleAppointment, canSuggestSchedule, canTransitionAppointment, canTreatBacklog, isOperator, isSchedulingDesk } from "./permissions";
+import { canApplySuggestion, canMoveAppointmentStatus, canRequestAppointment, canRescueAppointment, canScheduleAppointment, podeResgatarNota, canSuggestSchedule, canTransitionAppointment, canTreatBacklog, isOperator, isSchedulingDesk } from "./permissions";
 import { validarTratativa, resumoDaTratativa } from "../shared/tratativa";
 import { ehMotivoConhecido, rotuloDoMotivo } from "../shared/backlogReasons";
 import { codigoDoAgilizaNoHistorico } from "../shared/motivoDoAgiliza";
@@ -1709,8 +1709,9 @@ export const appRouter = router({
       .input(z.object({ appointmentId: z.number().int().positive() }))
       .mutation(async ({ ctx, input }) => {
         // Resgatar devolve à fila uma nota que foi recusada — desfaz uma
-        // decisão da doca, e por isso é de quem toma essa decisão.
-        assertOperator(ctx.user.role);
+        // decisão da doca, e por isso é de quem toma essa decisão — a doca e o
+        // planejamento.
+        if (!podeResgatarNota(ctx.user.role)) throw new TRPCError({ code: "FORBIDDEN", message: "Só a doca e o planejamento resgatam nota recusada." });
         const appointment = await getAppointmentById(input.appointmentId);
         if (!appointment) throw new TRPCError({ code: "NOT_FOUND", message: "Agendamento não encontrado." });
         if (!canRescueAppointment(appointment.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "Apenas itens rejeitados podem ser resgatados." });

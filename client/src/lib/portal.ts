@@ -53,6 +53,11 @@ export function isPortalOperator(role: PortalRole) {
   return role === "operator" || role === "admin";
 }
 
+/** Quem resgata nota recusada: a doca e o planejamento. */
+export function isPortalResgatador(role: PortalRole) {
+  return isPortalOperator(role) || role === "planejador";
+}
+
 /**
  * A mesa de agendamentos: painel, lista de notas, calendário e relatórios. O
  * planejador entra aqui junto com o Operador — a diferença aparece na hora de

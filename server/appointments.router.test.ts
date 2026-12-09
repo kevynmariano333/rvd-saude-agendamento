@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   touchUserSignIn: vi.fn(),
   updateAppointmentStatus: vi.fn(),
   treatBacklogAppointment: vi.fn(),
+  rescueAppointment: vi.fn(),
   listAppointmentInternalNotes: vi.fn(),
   conversasRecentesDoBacklog: vi.fn(),
   marcarConversaDaTratativaLida: vi.fn(),
@@ -659,12 +660,19 @@ describe("procedures de agendamento", () => {
 
   it("nenhum perfil consegue sugerir ou marcar a Maternidade no inventário de dezembro", async () => {
     // A trava vale para quem sugere e para quem marca: fornecedor, planejador e operador.
+    // O relógio fica antes do inventário, senão a data de sugestão já passou.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-20T12:00:00.000Z"));
+    try {
     mocks.getAppointmentById.mockResolvedValue({ id: 1, supplierId: 12, status: "scheduled", recipientCnpj: "43293604002120" });
     await expect(appRouter.createCaller(context("supplier")).suggestions.create({ appointmentId: 1, suggestedFor: "2026-12-03T13:00:00.000Z" })).rejects.toThrow(/inventário no estoque/i);
     await expect(appRouter.createCaller(context("planejador")).suggestions.create({ appointmentId: 1, suggestedFor: "2026-12-04T13:00:00.000Z" })).rejects.toThrow(/Maternidade/);
     mocks.getAppointmentById.mockResolvedValue({ id: 1, status: "pending", scheduledFor: new Date("2026-11-01T09:00:00.000Z"), recipientCnpj: "43293604002120" });
     await expect(appRouter.createCaller(context("operator")).appointments.schedule({ appointmentId: 1, scheduledFor: "2026-12-05T13:00:00.000Z" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(mocks.scheduleAppointment).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("não deixa o balcão marcar o Hospital no dia do inventário", async () => {
@@ -1067,11 +1075,20 @@ describe("perfil planejador", () => {
     expect(mocks.marcarUrgencia).toHaveBeenCalledWith(expect.objectContaining({ appointmentId: 7, urgente: true, motivo: "estoque zerado", handledBy: 24 }));
   });
 
-  it("não resgata uma nota recusada", async () => {
-    // Resgatar desfaz a recusa, que é a mesma decisão pelo avesso.
+  it("resgata uma nota recusada, como a doca", async () => {
+    // O planejamento cuida da fila: a nota recusada volta para a fila dele também.
     mocks.getAppointmentById.mockResolvedValue({ id: 7, supplierId: 12, status: "rejected" });
+    mocks.rescueAppointment.mockResolvedValue({ id: 7, status: "pending" });
     const caller = appRouter.createCaller(context("planejador"));
+    await caller.appointments.rescue({ appointmentId: 7 });
+    expect(mocks.rescueAppointment).toHaveBeenCalledWith(expect.objectContaining({ appointmentId: 7, handledBy: 24 }));
+  });
+
+  it("não deixa quem só consulta resgatar nota recusada", async () => {
+    mocks.getAppointmentById.mockResolvedValue({ id: 7, supplierId: 12, status: "rejected" });
+    const caller = appRouter.createCaller(context("planejador_leitura"));
     await expect(caller.appointments.rescue({ appointmentId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(mocks.rescueAppointment).not.toHaveBeenCalled();
   });
 
   it("continua tratando o backlog, que é o trabalho dele", async () => {
