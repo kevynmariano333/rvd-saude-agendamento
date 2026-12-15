@@ -1,3 +1,5 @@
+import { textoDoXml } from "../shared/textoDoXml";
+
 export type XmlInvoiceDetails = {
   invoiceNumber: string | null;
   accessKey: string | null;
@@ -16,15 +18,7 @@ export type XmlInvoiceDetails = {
 export const MAX_XML_BYTES = 2 * 1024 * 1024;
 
 function decodeXmlText(value: string) {
-  return value
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
+  return textoDoXml(value);
 }
 
 function readTag(xml: string, tagNames: string[]) {

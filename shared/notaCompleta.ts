@@ -16,6 +16,8 @@
  * mesmo dado amanhã, e um segundo leitor divergiria do primeiro em silêncio.
  */
 
+import { textoDoXml } from "./textoDoXml";
+
 export type EnderecoDaNota = {
   logradouro: string | null;
   numero: string | null;
@@ -115,15 +117,7 @@ const MODALIDADES: Record<string, string> = {
 };
 
 function decodificar(valor: string): string {
-  return valor
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
+  return textoDoXml(valor);
 }
 
 function ler(xml: string, tags: string[]): string | null {
