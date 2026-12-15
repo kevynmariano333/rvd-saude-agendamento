@@ -534,6 +534,11 @@ export async function listAppointments(filters: AppointmentFilters = {}) {
       backlogReason: appointments.backlogReason,
       treatedAt: appointments.treatedAt,
       rejectionReason: appointments.rejectionReason,
+      // O Dashboard lê estas duas da mesma lista: sem a marca, a carga que
+      // chegou sem agendamento contava como "chegou no dia" (o horário dela é
+      // o do registro) e o cartão de sem agendamento ficava em zero.
+      rejectionReasonCode: appointments.rejectionReasonCode,
+      semAgendamento: appointments.semAgendamento,
       status: appointments.status,
       createdAt: appointments.createdAt,
       updatedAt: appointments.updatedAt,
