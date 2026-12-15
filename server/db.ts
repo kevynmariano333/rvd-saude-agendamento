@@ -3,6 +3,7 @@ import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import { drizzle } from "drizzle-orm/mysql2";
 import { customAlphabet, nanoid } from "nanoid";
 import {
+  buscasPelaChave,
   feedbacks,
   appointments,
   appointmentMessages,
@@ -2035,6 +2036,29 @@ export async function setUserRole(input: { userId: number; role: UserRole }) {
   const db = await getDb();
   if (!db) return;
   await db.update(users).set({ role: input.role }).where(eq(users.id, input.userId));
+}
+
+/** A chave já foi buscada neste dia? Buscar de novo a mesma chave não conta no limite. */
+export async function chaveJaBuscadaNoDia(chave: string, dia: string): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  const [linha] = await db.select({ id: buscasPelaChave.id }).from(buscasPelaChave).where(and(eq(buscasPelaChave.chave, chave), eq(buscasPelaChave.dia, dia))).limit(1);
+  return Boolean(linha);
+}
+
+/** Quantas chaves diferentes foram buscadas neste dia, no sistema inteiro. */
+export async function buscasPelaChaveNoDia(dia: string): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+  const [linha] = await db.select({ total: count() }).from(buscasPelaChave).where(eq(buscasPelaChave.dia, dia));
+  return Number(linha?.total ?? 0);
+}
+
+/** Anota a busca da chave no dia. A mesma chave no mesmo dia fica uma linha só. */
+export async function registrarBuscaPelaChave(input: { chave: string; dia: string; userId: number }) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(buscasPelaChave).values(input).onDuplicateKeyUpdate({ set: { chave: input.chave } });
 }
 
 export async function setUltimaNovidadeVista(input: { userId: number; novidadeId: string }) {

@@ -697,3 +697,23 @@ export const pushSubscriptions = mysqlTable(
   },
   table => [index("push_subscriptions_user_idx").on(table.userId)],
 );
+
+/**
+ * Cada chave de acesso buscada no Meu Danfe, por dia.
+ *
+ * É o que segura o limite de buscas por dia: a busca pela chave gasta crédito
+ * do Meu Danfe. A mesma chave no mesmo dia conta uma vez só — a tela pergunta
+ * de novo enquanto a Receita responde, e isso não é uma busca nova.
+ */
+export const buscasPelaChave = mysqlTable(
+  "buscas_pela_chave",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    chave: varchar("chave", { length: 50 }).notNull(),
+    /** AAAA-MM-DD, no horário de Brasília. */
+    dia: varchar("dia", { length: 10 }).notNull(),
+    userId: int("userId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [uniqueIndex("buscas_pela_chave_chave_dia_unique").on(table.chave, table.dia), index("buscas_pela_chave_dia_idx").on(table.dia)],
+);

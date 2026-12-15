@@ -8,11 +8,21 @@ const mocks = vi.hoisted(() => ({
   getAppointmentById: vi.fn(),
   storageLerTexto: vi.fn(),
   registrarAvisoDoSistema: vi.fn(),
+  chaveJaBuscadaNoDia: vi.fn(),
+  buscasPelaChaveNoDia: vi.fn(),
+  registrarBuscaPelaChave: vi.fn(),
 }));
 
 vi.mock("./db", async importOriginal => {
   const actual = await importOriginal<typeof import("./db")>();
-  return { ...actual, getAppointmentById: mocks.getAppointmentById, registrarAvisoDoSistema: mocks.registrarAvisoDoSistema };
+  return {
+    ...actual,
+    getAppointmentById: mocks.getAppointmentById,
+    registrarAvisoDoSistema: mocks.registrarAvisoDoSistema,
+    chaveJaBuscadaNoDia: mocks.chaveJaBuscadaNoDia,
+    buscasPelaChaveNoDia: mocks.buscasPelaChaveNoDia,
+    registrarBuscaPelaChave: mocks.registrarBuscaPelaChave,
+  };
 });
 vi.mock("./storage", async importOriginal => {
   const actual = await importOriginal<typeof import("./storage")>();
@@ -87,6 +97,8 @@ describe("XML pela chave, no recebimento sem agendamento", () => {
   const json = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status });
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.chaveJaBuscadaNoDia.mockResolvedValue(false);
+    mocks.buscasPelaChaveNoDia.mockResolvedValue(0);
     process.env.MEUDANFE_API_KEY = "chave-de-teste";
     esquecerChamadasRecentes();
     fetchFalso.mockReset();
@@ -137,5 +149,28 @@ describe("XML pela chave, no recebimento sem agendamento", () => {
     await expect(como(usuario("supplier")).meuDanfe.xmlPelaChave({ chave: CHAVE })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(como(usuario("portaria")).meuDanfe.xmlPelaChave({ chave: CHAVE })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(fetchFalso).not.toHaveBeenCalled();
+  });
+
+  it("depois de 5 notas no dia, o operador não busca outra chave", async () => {
+    mocks.buscasPelaChaveNoDia.mockResolvedValue(5);
+    const erro = await como(usuario("operator")).meuDanfe.xmlPelaChave({ chave: CHAVE }).catch(e => e as Error);
+    expect(erro).toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect((erro as Error).message).toMatch(/limite de 5 buscas/);
+    expect(fetchFalso).not.toHaveBeenCalled();
+    expect(mocks.registrarBuscaPelaChave).not.toHaveBeenCalled();
+  });
+
+  it("a mesma chave já buscada hoje não conta de novo no limite", async () => {
+    mocks.buscasPelaChaveNoDia.mockResolvedValue(5);
+    mocks.chaveJaBuscadaNoDia.mockResolvedValue(true);
+    fetchFalso.mockResolvedValueOnce(json(200, { value: CHAVE, type: "NFE", status: "WAITING", statusMessage: "Na fila" }));
+    expect(await como(usuario("operator")).meuDanfe.xmlPelaChave({ chave: CHAVE })).toEqual({ status: "AGUARDANDO" });
+  });
+
+  it("o administrador busca sem limite, e a busca fica anotada no dia", async () => {
+    mocks.buscasPelaChaveNoDia.mockResolvedValue(50);
+    fetchFalso.mockResolvedValueOnce(json(200, { value: CHAVE, type: "NFE", status: "WAITING", statusMessage: "Na fila" }));
+    expect(await como(usuario("admin")).meuDanfe.xmlPelaChave({ chave: CHAVE })).toEqual({ status: "AGUARDANDO" });
+    expect(mocks.registrarBuscaPelaChave).toHaveBeenCalledWith({ chave: CHAVE, dia: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), userId: 1 });
   });
 });

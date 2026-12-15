@@ -101,6 +101,9 @@ import {
   setUserRole,
   setUserEmail,
   setUserEmailsDeAviso,
+  buscasPelaChaveNoDia,
+  chaveJaBuscadaNoDia,
+  registrarBuscaPelaChave,
   setUltimaNovidadeVista,
   setUserEmpresas,
   salvarInscricaoDePush,
@@ -653,6 +656,14 @@ function decodeXmlBase64(value: string) {
     throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: "O XML deve ter até 2 MB." });
   }
   return content;
+}
+
+/** Quantas notas diferentes podem ser buscadas pela chave por dia, somando todo mundo (o administrador não conta). */
+const LIMITE_DE_BUSCAS_PELA_CHAVE_POR_DIA = 5;
+
+/** O dia de hoje no horário de Brasília, como AAAA-MM-DD. */
+function diaEmBrasilia(agora: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(agora);
 }
 
 /** O erro do Meu Danfe como erro do tRPC, com a mensagem já pronta para a tela. */
@@ -2602,6 +2613,14 @@ export const appRouter = router({
         const chave = chaveDeAcessoLimpa(input.chave);
         if (!chave) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a chave de acesso completa, com 44 números." });
         const registrar = (resultado: string) => registrarAvisoDoSistema("meu-danfe-busca", `chave ${chave} · ${resultado} · pedida pelo usuário ${ctx.user.id}`);
+        // Limite do sistema inteiro por dia, para o crédito do Meu Danfe durar.
+        // A mesma chave no mesmo dia conta uma vez (a tela pergunta de novo
+        // enquanto a Receita responde). O administrador fica fora do limite.
+        const dia = diaEmBrasilia();
+        if (ctx.user.role !== "admin" && !(await chaveJaBuscadaNoDia(chave, dia)) && (await buscasPelaChaveNoDia(dia)) >= LIMITE_DE_BUSCAS_PELA_CHAVE_POR_DIA) {
+          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `O limite de ${LIMITE_DE_BUSCAS_PELA_CHAVE_POR_DIA} buscas pela chave por dia foi atingido. Carregue o XML da nota.` });
+        }
+        await registrarBuscaPelaChave({ chave, dia, userId: ctx.user.id });
         try {
           const busca = await buscarNotaPelaChave(chave);
           // Ainda na fila da Receita: a tela pergunta de novo em alguns segundos.
