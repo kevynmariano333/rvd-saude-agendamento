@@ -246,9 +246,22 @@ export function buildDashboardMetrics(todas: DashboardAppointment[], period: Das
       recusadas: rejeitadas.length,
     },
     /** O mesmo trecho do mês anterior, para os cartões dizerem se subiu ou caiu. */
+    /**
+     * Quantas das notas recebidas no período entraram sem agendamento — a
+     * carga que chegou sem data combinada.
+     */
+    semAgendamento: { notas: received.filter(item => item.semAgendamento).length, recebidas: received.length },
     anterior: {
       inicio: anterior.start,
       fim: anterior.end,
+      // O trecho em números, contados no relógio do servidor. A data em si
+      // chega ao navegador no fuso dele, e meia-noite de 1º de novembro aqui
+      // vira 31 de outubro lá — o rótulo sai destes números, não dela.
+      mes: anterior.start.getMonth() + 1,
+      deDia: anterior.start.getDate(),
+      ateDia: new Date(anterior.end.getTime() - 1).getDate(),
+      umDia: Boolean(day),
+      semAgendamento: receivedAntes.filter(item => item.semAgendamento).length,
       notas: receivedAntes.length,
       volumes: receivedAntes.reduce((sum, item) => sum + (item.invoiceVolumeCount ?? 0), 0),
       valorCents: receivedAntes.reduce((sum, item) => sum + (item.invoiceTotalCents ?? 0), 0),

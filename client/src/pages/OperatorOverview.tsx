@@ -7,7 +7,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { homePathFor, isPortalSchedulingDesk, type PortalRole } from "@/lib/portal";
 import LoadingTruck from "@/components/LoadingTruck";
 import { trpc } from "@/lib/trpc";
-import { Boxes, CalendarCheck2, CalendarDays, Clock3, PackageCheck, Trophy, UsersRound } from "lucide-react";
+import { Boxes, CalendarCheck2, ClipboardX, CalendarDays, Clock3, PackageCheck, Trophy, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useLocation } from "wouter";
@@ -87,10 +87,13 @@ export default function OperatorOverview() {
   const periodShort = day ? `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}` : monthName;
   const indice = indiceDoMes(data?.dailyReceived ?? [], year, month, hoje);
   // O trecho do mês anterior com que os cartões se comparam, dito por extenso.
-  const comparadoCom = data ? rotuloDoAnterior(data.anterior.inicio, data.anterior.fim, Boolean(day)) : "";
+  const comparadoCom = data ? rotuloDoAnterior(data.anterior) : "";
   const noDia = data?.noDiaCombinado;
   const pctNoDia = noDia?.combinadas ? (noDia.noDia / noDia.combinadas) * 100 : null;
   const pctNoDiaAntes = data?.anterior.combinadas ? (data.anterior.noDia / data.anterior.combinadas) * 100 : null;
+  // Quanto do que entrou chegou sem data combinada. Aqui, subir é piorar.
+  const pctSemAgendamento = data?.semAgendamento.recebidas ? (data.semAgendamento.notas / data.semAgendamento.recebidas) * 100 : null;
+  const pctSemAgendamentoAntes = data?.anterior.notas ? (data.anterior.semAgendamento / data.anterior.notas) * 100 : null;
   const unidadesDoFiltro = data?.unidadesDisponiveis ?? [];
   // As barras de cada unidade ficam lado a lado, e não empilhadas: a média do
   // dia (a soma de todas) só cabe no gráfico quando ele mostra uma série só.
@@ -108,12 +111,13 @@ export default function OperatorOverview() {
       </div>
     </section>
 
-    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
       <CartaoEm3D cor="#782078" icon={PackageCheck} label="Notas recebidas" valor={(data?.receivedCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.receivedTotalCents ?? 0)} variacao={textoDaVariacao(variacaoPercentual(data?.receivedCount ?? 0, data?.anterior.notas ?? 0), comparadoCom)} onClick={() => abrirLista("received")} />
       <CartaoEm3D cor="#3A1BD6" icon={Boxes} label="Volumes recebidos" valor={volumesDoPeriodo.toLocaleString("pt-BR")} detalhe={data?.receivedCount ? `${(volumesDoPeriodo / data.receivedCount).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} volumes por nota` : "Sem notas no período"} variacao={textoDaVariacao(variacaoPercentual(volumesDoPeriodo, data?.anterior.volumes ?? 0), comparadoCom)} />
       <CartaoEm3D cor="#2C7FB0" icon={CalendarDays} label="Agendadas" valor={(data?.scheduledCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.scheduledTotalCents ?? 0)} variacao={{ texto: `Confirmadas em ${periodShort}` }} onClick={() => abrirLista("scheduled")} />
       <CartaoEm3D cor="#B8780F" icon={Clock3} label="Pendentes" valor={(data?.pendingCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.pendingTotalCents ?? 0)} variacao={{ texto: data?.pendingBasis ? `Espera média de ${formatDuration(data.averageWaitMinutes)}` : "Nenhuma aguardando" }} onClick={() => abrirLista("pending")} />
-      <CartaoEm3D cor="#1F8A63" icon={CalendarCheck2} label="Chegou no dia combinado" valor={pctNoDia === null ? "—" : `${pctNoDia.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} detalhe={noDia?.combinadas ? `${noDia.noDia} de ${noDia.combinadas} entregas agendadas` : "Sem entregas agendadas no período"} variacao={pctNoDia !== null && pctNoDiaAntes !== null ? textoDaVariacao(pctNoDia - pctNoDiaAntes, comparadoCom, "p.p.") : { texto: "Sem base para comparar" }} />
+      <CartaoEm3D cor="#1F8A63" icon={CalendarCheck2} label="Chegou no dia do agendamento" valor={pctNoDia === null ? "—" : `${pctNoDia.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} detalhe={noDia?.combinadas ? `${noDia.noDia} de ${noDia.combinadas} entregas agendadas` : "Sem entregas agendadas no período"} variacao={pctNoDia !== null && pctNoDiaAntes !== null ? textoDaVariacao(pctNoDia - pctNoDiaAntes, comparadoCom, "p.p.") : { texto: "Sem base para comparar" }} />
+      <CartaoEm3D cor="#B0365F" icon={ClipboardX} label="Recebidas sem agendamento" valor={pctSemAgendamento === null ? "—" : `${pctSemAgendamento.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} detalhe={data?.semAgendamento.recebidas ? `${data.semAgendamento.notas} de ${data.semAgendamento.recebidas} notas recebidas` : "Sem notas recebidas no período"} variacao={pctSemAgendamento !== null && pctSemAgendamentoAntes !== null ? textoDaVariacao(pctSemAgendamento - pctSemAgendamentoAntes, comparadoCom, "p.p.") : { texto: "Sem base para comparar" }} onClick={() => setLocation("/operador/relatorios/sem-agendamento")} />
     </section>
 
     <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)]">
@@ -164,12 +168,9 @@ export default function OperatorOverview() {
 }
 
 /** "vs. 1–15 de nov." no mês, "vs. 15/11" num dia. */
-function rotuloDoAnterior(inicio: Date | string, fim: Date | string, umDia: boolean) {
-  const de = new Date(inicio);
-  const ate = new Date(new Date(fim).getTime() - 1);
-  const mes = MESES_CURTOS[de.getMonth()];
-  if (umDia) return `vs. ${String(de.getDate()).padStart(2, "0")}/${String(de.getMonth() + 1).padStart(2, "0")}`;
-  return `vs. ${de.getDate()}–${ate.getDate()} de ${mes}`;
+function rotuloDoAnterior({ mes, deDia, ateDia, umDia }: { mes: number; deDia: number; ateDia: number; umDia: boolean }) {
+  if (umDia) return `vs. ${String(deDia).padStart(2, "0")}/${String(mes).padStart(2, "0")}`;
+  return `vs. ${deDia}–${ateDia} de ${MESES_CURTOS[mes - 1]}`;
 }
 
 function textoDaVariacao(valor: number | null, comparadoCom: string, unidade = "%"): { texto: string; sentido?: "sobe" | "desce" | "igual" } {
@@ -190,9 +191,9 @@ function CartaoEm3D({ cor, icon: Icon, label, valor, detalhe, variacao, onClick 
   const seta = variacao.sentido === "sobe" ? "▲" : variacao.sentido === "desce" ? "▼" : "";
   const Corpo = onClick ? "button" : "div";
   return (
-    <Corpo type={onClick ? "button" : undefined} onClick={onClick} className={`relative overflow-hidden rounded-2xl p-5 text-left text-white transition ${onClick ? "hover:-translate-y-0.5 active:translate-y-0.5" : ""}`} style={{ background: `linear-gradient(155deg, ${cor} 0%, ${escurecer(cor, 0.28)} 100%)`, boxShadow: `0 6px 0 ${escurecer(cor, 0.45)}, 0 12px 22px rgba(20, 10, 30, 0.22), inset 0 1px 0 rgba(255,255,255,0.25)` }}>
+    <Corpo type={onClick ? "button" : undefined} onClick={onClick} className={`relative flex flex-col overflow-hidden rounded-2xl p-5 text-left text-white transition ${onClick ? "hover:-translate-y-0.5 active:translate-y-0.5" : ""}`} style={{ background: `linear-gradient(155deg, ${cor} 0%, ${escurecer(cor, 0.28)} 100%)`, boxShadow: `0 6px 0 ${escurecer(cor, 0.45)}, 0 12px 22px rgba(20, 10, 30, 0.22), inset 0 1px 0 rgba(255,255,255,0.25)` }}>
       <span className="pointer-events-none absolute -right-6 -top-8 size-28 rounded-full bg-white/10" />
-      <span className="flex items-start justify-between gap-3"><span className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/85">{label}</span><span className="rounded-xl bg-white/20 p-2 shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"><Icon className="size-5" /></span></span>
+      <span className="flex items-start justify-between gap-2"><span className="min-h-[2.6em] text-[10px] font-bold uppercase leading-[1.3] tracking-[0.07em] text-white/85">{label}</span><span className="shrink-0 rounded-lg bg-white/20 p-1.5 shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"><Icon className="size-4" /></span></span>
       <span className="mt-3 block font-display text-[2.1rem] font-extrabold leading-none drop-shadow-[0_2px_0_rgba(0,0,0,0.18)]">{valor}</span>
       <span className="mt-1.5 block text-sm font-bold text-white/90">{detalhe}</span>
       <span className="mt-2 block text-xs text-white/85">{seta && <strong className="mr-1">{seta}</strong>}{variacao.texto}</span>

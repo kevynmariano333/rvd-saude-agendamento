@@ -246,3 +246,23 @@ describe("buildDashboardMetrics: o que cada um enxerga", () => {
     expect(buildDashboardMetrics(notas, { ...periodo, empresas: ["amil"] }).unidadesDisponiveis).toEqual(["HSH", "MSH"]);
   });
 });
+
+describe("buildDashboardMetrics: sem agendamento e o rótulo da comparação", () => {
+  const base = { supplierName: null, invoiceSupplierName: "F", invoiceSupplierCnpj: "11111111000111", invoiceTotalCents: 100, invoiceVolumeCount: 1, recipientCnpj: "06033403000113", createdAt: new Date("2026-11-01T08:00:00") };
+  const notas = [
+    { ...base, status: "completed" as const, scheduledFor: new Date("2026-12-03T09:00:00"), receivedAt: new Date("2026-12-03T10:00:00") },
+    { ...base, status: "completed" as const, scheduledFor: new Date("2026-12-04T09:00:00"), receivedAt: new Date("2026-12-04T10:00:00"), semAgendamento: true },
+    { ...base, status: "completed" as const, scheduledFor: new Date("2026-11-04T09:00:00"), receivedAt: new Date("2026-11-04T10:00:00"), semAgendamento: true },
+  ];
+
+  it("conta as recebidas sem agendamento no período e no mês anterior", () => {
+    const metrics = buildDashboardMetrics(notas, { month: 12, year: 2026, now: new Date("2026-12-15T12:00:00") });
+    expect(metrics.semAgendamento).toEqual({ notas: 1, recebidas: 2 });
+    expect(metrics.anterior).toMatchObject({ notas: 1, semAgendamento: 1, mes: 11, deDia: 1, ateDia: 15, umDia: false });
+  });
+
+  it("num dia escolhido, compara com o mesmo dia do mês anterior", () => {
+    const metrics = buildDashboardMetrics(notas, { month: 12, year: 2026, day: 4, now: new Date("2026-12-15T12:00:00") });
+    expect(metrics.anterior).toMatchObject({ mes: 11, deDia: 4, ateDia: 4, umDia: true, notas: 1 });
+  });
+});
