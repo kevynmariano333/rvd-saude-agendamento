@@ -14,9 +14,8 @@ function dataCurta(data: string) {
  * viu: uma mensagem da equipe (como a de boas-festas) e/ou as atualizações do
  * portal.
  *
- * Aparece uma vez só: fica gravado que a pessoa viu no momento em que a janela
- * abre, e não ao fechar. Quem vê e fecha o navegador sem clicar em nada não a
- * recebe de novo no próximo login. A janela só volta quando entrar coisa nova. A lista e quem vê cada item estão em
+ * Aparece uma vez: ao fechar, fica gravado que ela já viu, e a janela só volta
+ * quando entrar coisa nova. A lista e quem vê cada item estão em
  * shared/novidades.ts.
  */
 export default function NovidadesDialog() {
@@ -24,24 +23,18 @@ export default function NovidadesDialog() {
   const novidades = trpc.auth.novidades.useQuery(undefined, { staleTime: Infinity, refetchOnWindowFocus: false });
   const marcar = trpc.auth.marcarNovidadesVistas.useMutation({ onSuccess: () => utils.auth.novidades.setData(undefined, []) });
   const [aberta, setAberta] = useState(false);
-  // O que esta janela está mostrando. Fica guardado aqui porque, ao marcar como
-  // visto, a lista do servidor esvazia — e a janela não pode sumir junto.
-  const [lista, setLista] = useState<NonNullable<typeof novidades.data>>([]);
+  const lista = novidades.data ?? [];
   const mensagens = lista.filter(item => item.tipo === "mensagem");
   const atualizacoes = lista.filter(item => item.tipo !== "mensagem");
   const ehMensagem = mensagens.length > 0;
 
-  const { mutate: marcarComoVisto } = marcar;
   useEffect(() => {
-    const novas = novidades.data ?? [];
-    if (!novas.length) return;
-    setLista(novas);
-    setAberta(true);
-    marcarComoVisto();
-  }, [novidades.data, marcarComoVisto]);
+    if (lista.length) setAberta(true);
+  }, [lista.length]);
 
   function fechar() {
     setAberta(false);
+    if (!marcar.isPending) marcar.mutate();
   }
 
   return (
