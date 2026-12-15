@@ -124,7 +124,7 @@ import { scryptSync, timingSafeEqual } from "node:crypto";
 import { nanoid } from "nanoid";
 import { storageLerTexto, storagePut } from "./storage";
 import { MAX_XML_BYTES, parseInvoiceXml } from "./xmlInvoice";
-import { converterXmlEmPdf, ErroDoMeuDanfe, MODELOS_DE_PDF } from "./meuDanfe";
+import { baixarXmlDaNota, buscarNotaPelaChave, chaveDeAcessoLimpa, converterXmlEmPdf, ErroDoMeuDanfe, MODELOS_DE_PDF } from "./meuDanfe";
 import { ENV } from "./_core/env";
 import { limparFalhas, registrarFalha, segundosDeEspera } from "./loginThrottle";
 import { estadoDasContasDeTeste } from "./contasDeTeste";
@@ -2586,6 +2586,42 @@ export const appRouter = router({
    * grátis. Nada é buscado na Receita: só entra nota que já está no RVDlog+.
    */
   meuDanfe: router({
+    /**
+     * O XML de uma NF-e pela chave de acesso, para o recebimento sem
+     * agendamento: digitada ou bipada do código de barras do DANFE, sem
+     * ninguém precisar importar o arquivo.
+     *
+     * A tela não fala de custo nem de saldo: quando a busca falha por motivo da
+     * conta, ela diz só que está indisponível, e o motivo fica no registro do
+     * sistema para o administrador.
+     */
+    xmlPelaChave: protectedProcedure
+      .input(z.object({ chave: z.string().max(80) }))
+      .mutation(async ({ ctx, input }) => {
+        assertOperator(ctx.user.role);
+        const chave = chaveDeAcessoLimpa(input.chave);
+        if (!chave) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a chave de acesso completa, com 44 números." });
+        const registrar = (resultado: string) => registrarAvisoDoSistema("meu-danfe-busca", `chave ${chave} · ${resultado} · pedida pelo usuário ${ctx.user.id}`);
+        try {
+          const busca = await buscarNotaPelaChave(chave);
+          // Ainda na fila da Receita: a tela pergunta de novo em alguns segundos.
+          if (busca.status === "WAITING" || busca.status === "SEARCHING") return { status: "AGUARDANDO" as const };
+          await registrar(busca.status === "OK" ? "encontrada" : busca.status === "NOT_FOUND" ? "não encontrada" : "falha na Receita");
+          if (busca.status !== "OK") {
+            return {
+              status: "NAO_ENCONTRADA" as const,
+              mensagem: busca.status === "NOT_FOUND" ? "Nota não encontrada pela chave. Confira os números ou carregue o XML da nota." : "A Receita não respondeu sobre esta nota agora. Carregue o XML da nota.",
+            };
+          }
+          const arquivo = await baixarXmlDaNota(chave);
+          return { status: "OK" as const, chave, xml: arquivo.data };
+        } catch (erro) {
+          if (!(erro instanceof ErroDoMeuDanfe)) throw erro;
+          const motivo: Record<number, string> = { 401: "chave da API recusada", 402: "saldo insuficiente no Meu Danfe", 403: "chave da API substituída", 503: "sem MEUDANFE_API_KEY" };
+          await registrar(`erro ${erro.status}${motivo[erro.status] ? ` (${motivo[erro.status]})` : ""}`);
+          throw new TRPCError({ code: erro.status === 400 ? "BAD_REQUEST" : "PRECONDITION_FAILED", message: erro.message });
+        }
+      }),
     /**
      * O DANFE de uma nota do portal, a partir do XML que ela trouxe.
      *

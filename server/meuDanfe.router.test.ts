@@ -7,11 +7,12 @@ import type { User } from "../drizzle/schema";
 const mocks = vi.hoisted(() => ({
   getAppointmentById: vi.fn(),
   storageLerTexto: vi.fn(),
+  registrarAvisoDoSistema: vi.fn(),
 }));
 
 vi.mock("./db", async importOriginal => {
   const actual = await importOriginal<typeof import("./db")>();
-  return { ...actual, getAppointmentById: mocks.getAppointmentById };
+  return { ...actual, getAppointmentById: mocks.getAppointmentById, registrarAvisoDoSistema: mocks.registrarAvisoDoSistema };
 });
 vi.mock("./storage", async importOriginal => {
   const actual = await importOriginal<typeof import("./storage")>();
@@ -19,6 +20,7 @@ vi.mock("./storage", async importOriginal => {
 });
 
 const { appRouter } = await import("./routers");
+const { esquecerChamadasRecentes } = await import("./meuDanfe");
 
 const HOSPITAL = "06033403000113";
 const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe35261104689134000201550010000182921203700237"><ide><nNF>18292</nNF></ide></infNFe></NFe></nfeProc>`;
@@ -75,6 +77,65 @@ describe("DANFE da nota pelo Meu Danfe", () => {
     const outroFornecedor = { ...usuario("supplier"), id: 99 } as User;
     await expect(como(outroFornecedor).meuDanfe.danfeDaNota({ appointmentId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(como(usuario("portaria")).meuDanfe.danfeDaNota({ appointmentId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetchFalso).not.toHaveBeenCalled();
+  });
+});
+
+describe("XML pela chave, no recebimento sem agendamento", () => {
+  const CHAVE = "35261104689134000201550010000182921203700237";
+  const fetchFalso = vi.fn();
+  const json = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.MEUDANFE_API_KEY = "chave-de-teste";
+    esquecerChamadasRecentes();
+    fetchFalso.mockReset();
+    vi.stubGlobal("fetch", fetchFalso);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.MEUDANFE_API_KEY;
+  });
+
+  it("achou: busca pela chave e devolve o XML para a tela", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      fetchFalso.mockResolvedValueOnce(json(200, { value: CHAVE, type: "NFE", status: "OK", statusMessage: "Ok" }));
+      fetchFalso.mockResolvedValueOnce(json(200, { name: "NFE.xml", type: "NFE", format: "XML", data: XML }));
+      const pedido = como(usuario("operator")).meuDanfe.xmlPelaChave({ chave: ` ${CHAVE.slice(0, 22)} ${CHAVE.slice(22)} ` });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await pedido).toEqual({ status: "OK", chave: CHAVE, xml: XML });
+      expect(fetchFalso.mock.calls[0][0]).toBe(`https://api.meudanfe.com.br/v2/fd/add/${CHAVE}`);
+      expect(fetchFalso.mock.calls[0][1].method).toBe("PUT");
+      expect(fetchFalso.mock.calls[1][0]).toBe(`https://api.meudanfe.com.br/v2/fd/get/xml/${CHAVE}`);
+      expect(mocks.registrarAvisoDoSistema).toHaveBeenCalledWith("meu-danfe-busca", expect.stringContaining("encontrada"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ainda na fila da Receita: pede para a tela perguntar de novo", async () => {
+    fetchFalso.mockResolvedValueOnce(json(200, { value: CHAVE, type: "NFE", status: "WAITING", statusMessage: "Na fila" }));
+    expect(await como(usuario("admin")).meuDanfe.xmlPelaChave({ chave: CHAVE })).toEqual({ status: "AGUARDANDO" });
+  });
+
+  it("sem saldo: a tela diz só que está indisponível, e o motivo fica no registro", async () => {
+    fetchFalso.mockResolvedValueOnce(json(402, {}));
+    const erro = await como(usuario("operator")).meuDanfe.xmlPelaChave({ chave: CHAVE }).catch(e => e as Error);
+    expect(erro).toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect((erro as Error).message).toMatch(/indisponível/);
+    expect((erro as Error).message).not.toMatch(/saldo|R\$|pago|cr[eé]dito/i);
+    expect(mocks.registrarAvisoDoSistema).toHaveBeenCalledWith("meu-danfe-busca", expect.stringContaining("saldo insuficiente"));
+  });
+
+  it("chave incompleta é recusada antes de chamar a API", async () => {
+    await expect(como(usuario("operator")).meuDanfe.xmlPelaChave({ chave: "123" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(fetchFalso).not.toHaveBeenCalled();
+  });
+
+  it("só quem registra recebimento busca pela chave", async () => {
+    await expect(como(usuario("supplier")).meuDanfe.xmlPelaChave({ chave: CHAVE })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(como(usuario("portaria")).meuDanfe.xmlPelaChave({ chave: CHAVE })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 });
