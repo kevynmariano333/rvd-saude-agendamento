@@ -666,8 +666,9 @@ export default function PortalLayout({
           </div>
         )}
 
+        {/* Com a barra de rolagem: em notebook o menu do administrador passa da altura da tela, e os itens de baixo ficavam fora de alcance. */}
         {profileOpen && (
-          <div className="absolute right-5 top-[4.25rem] w-[19rem] max-w-[calc(100vw-2.5rem)] rounded-2xl border border-line bg-surface p-4 shadow-lg sm:right-8">
+          <div className="absolute right-5 top-[4.25rem] max-h-[calc(100vh-5rem)] w-[19rem] max-w-[calc(100vw-2.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-4 shadow-lg sm:right-8">
             <div className="flex items-start gap-3">
               <AvatarDaConta email={user.email} nome={user.name} className="size-10" />
               <div className="min-w-0">

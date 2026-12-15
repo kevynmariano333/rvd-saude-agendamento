@@ -23,16 +23,11 @@ function salvarPdfBase64(base64: string, nome: string) {
   salvarArquivo(new Blob([bytes], { type: "application/pdf" }), nome);
 }
 
-const ESTILO_DO_BOTAO = "inline-flex shrink-0 items-center gap-1 rounded-lg border border-rvd-plum bg-rvd-plum-pale px-2 py-1.5 text-[11px] font-extrabold text-rvd-plum transition hover:bg-rvd-plum hover:text-white disabled:opacity-60";
-
 /**
- * O DANFE da nota, no layout oficial, a partir do XML que ela trouxe.
- *
- * Botão com nome, e não só ícone: é o documento que todo mundo procura na
- * nota, e precisa ser achado de primeira. O PDF sai da conversão do Meu Danfe,
- * que é grátis — nada é buscado na Receita. Nota de serviço não tem DANFE.
+ * Baixa o DANFE da nota, no layout oficial, a partir do XML que ela trouxe.
+ * O PDF sai da conversão do Meu Danfe, que é grátis — nada é buscado na Receita.
  */
-export default function BotaoDanfe({ appointmentId, temXml, numero, ehServico, className = "" }: { appointmentId: number; temXml: boolean; numero: string | null; ehServico: boolean; className?: string }) {
+function useDanfe(appointmentId: number, numero: string | null) {
   const gerar = trpc.meuDanfe.danfeDaNota.useMutation({
     onSuccess: resposta => {
       if (!resposta) return;
@@ -40,47 +35,63 @@ export default function BotaoDanfe({ appointmentId, temXml, numero, ehServico, c
     },
     onError: erro => toast.error(erro.message),
   });
-  if (!temXml || ehServico) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => gerar.mutate({ appointmentId })}
-      disabled={gerar.isPending}
-      title="Baixar o DANFE da nota (PDF)"
-      className={`${ESTILO_DO_BOTAO} ${className}`}
-    >
-      <FileDown className="size-4" />
-      {gerar.isPending ? "Gerando…" : "DANFE"}
-    </button>
-  );
+  return { baixar: () => gerar.mutate({ appointmentId }), ocupado: gerar.isPending };
 }
 
 /**
- * O XML da nota, baixado como arquivo.
- *
- * Vem pelo servidor, e não pelo link do armazenamento: o link abria o XML
- * numa aba como texto, e a pessoa ainda precisava salvar. Daqui ele já sai
- * como arquivo, ao lado do DANFE.
+ * Baixa o XML da nota como arquivo. Vem pelo servidor, e não pelo link do
+ * armazenamento: o link abria o XML numa aba como texto.
  */
-export function BotaoXml({ appointmentId, temXml, numero, ehServico, className = "" }: { appointmentId: number; temXml: boolean; numero: string | null; ehServico: boolean; className?: string }) {
+function useXml(appointmentId: number, numero: string | null) {
   const utils = trpc.useUtils();
-  const [baixando, setBaixando] = useState(false);
-  if (!temXml || ehServico) return null;
+  const [ocupado, setOcupado] = useState(false);
   const baixar = async () => {
-    setBaixando(true);
+    setOcupado(true);
     try {
       const { xml } = await utils.appointments.xmlDaNota.fetch({ appointmentId });
       salvarArquivo(new Blob([xml], { type: "application/xml" }), `NFE-${numero ?? appointmentId}.xml`);
     } catch (erro) {
       toast.error(erro instanceof Error ? erro.message : "Não consegui baixar o XML desta nota.");
     } finally {
-      setBaixando(false);
+      setOcupado(false);
     }
   };
+  return { baixar: () => void baixar(), ocupado };
+}
+
+const ESTILO_DO_BOTAO = "inline-flex shrink-0 items-center gap-1 rounded-lg border border-rvd-plum bg-rvd-plum-pale px-2 py-1.5 text-[11px] font-extrabold text-rvd-plum transition hover:bg-rvd-plum hover:text-white disabled:opacity-60";
+
+/** O DANFE da nota como botão com nome — usado na tela do fornecedor. */
+export default function BotaoDanfe({ appointmentId, temXml, numero, ehServico, className = "" }: { appointmentId: number; temXml: boolean; numero: string | null; ehServico: boolean; className?: string }) {
+  const danfe = useDanfe(appointmentId, numero);
+  if (!temXml || ehServico) return null;
   return (
-    <button type="button" onClick={() => void baixar()} disabled={baixando} title="Baixar o XML da nota" className={`${ESTILO_DO_BOTAO} ${className}`}>
-      <FileCode2 className="size-4" />
-      {baixando ? "Baixando…" : "XML"}
+    <button type="button" onClick={danfe.baixar} disabled={danfe.ocupado} title="Baixar o DANFE da nota (PDF)" className={`${ESTILO_DO_BOTAO} ${className}`}>
+      <FileDown className="size-4" />
+      {danfe.ocupado ? "Gerando…" : "DANFE"}
     </button>
+  );
+}
+
+/**
+ * DANFE e XML num bloco só, um em cima do outro: os dois documentos da nota
+ * juntos, sem alargar a coluna de ações além da tela.
+ */
+export function DocumentosDaNota({ appointmentId, numero }: { appointmentId: number; numero: string | null }) {
+  const danfe = useDanfe(appointmentId, numero);
+  const xml = useXml(appointmentId, numero);
+  const metade = "inline-flex items-center gap-1 px-2 py-1 transition hover:bg-rvd-plum hover:text-white disabled:opacity-60";
+  return (
+    <div role="group" aria-label="Documentos da nota" className="inline-flex shrink-0 flex-col overflow-hidden rounded-lg border border-rvd-plum/50 bg-rvd-plum-pale text-[11px] font-extrabold text-rvd-plum">
+      <button type="button" onClick={danfe.baixar} disabled={danfe.ocupado} title="Baixar o DANFE da nota (PDF)" className={metade}>
+        <FileDown className="size-3.5" />
+        {danfe.ocupado ? "Gerando…" : "DANFE"}
+      </button>
+      <span aria-hidden className="h-px bg-rvd-plum/30" />
+      <button type="button" onClick={xml.baixar} disabled={xml.ocupado} title="Baixar o XML da nota" className={metade}>
+        <FileCode2 className="size-3.5" />
+        {xml.ocupado ? "Baixando…" : "XML"}
+      </button>
+    </div>
   );
 }
