@@ -101,6 +101,7 @@ import {
   setUserRole,
   setUserEmail,
   setUserEmailsDeAviso,
+  xmlGuardadoPelaChaveDeAcesso,
   setUserEmpresas,
   salvarInscricaoDePush,
   removerInscricaoDePush,
@@ -2595,6 +2596,36 @@ export const appRouter = router({
         if (!xml.trimStart().startsWith("<")) throw new TRPCError({ code: "BAD_REQUEST", message: "O arquivo enviado não é um XML." });
         try {
           return await converterXmlEmPdf(xml, input.modelo);
+        } catch (erro) {
+          erroDoMeuDanfeParaTrpc(erro);
+        }
+      }),
+    /**
+     * Procura a nota primeiro no próprio RVDlog+. Grátis.
+     *
+     * Achou o XML aqui: o PDF sai da conversão, que o Meu Danfe não cobra, e o
+     * XML vai junto para baixar. Não achou: a tela avisa, e só então oferece a
+     * busca paga na Receita.
+     */
+    procurarNoPortal: adminProcedure
+      .input(z.object({ chave: z.string().max(80), modelo: z.enum(MODELOS_DE_PDF).default("da") }))
+      .mutation(async ({ input }) => {
+        const chave = chaveDoMeuDanfe(input.chave);
+        const nota = await xmlGuardadoPelaChaveDeAcesso(chave);
+        if (!nota?.xmlStorageKey) return { achou: false as const };
+        let xml: string;
+        try {
+          xml = (await storageLerTexto(nota.xmlStorageKey)).replace(/^\uFEFF/, "");
+        } catch (erro) {
+          console.error("[Meu Danfe] não consegui ler o XML guardado da nota", nota.id, erro);
+          return { achou: false as const };
+        }
+        // O campo também guarda o documento da nota de serviço: só vale se for
+        // XML e for desta chave.
+        if (!xml.trimStart().startsWith("<") || !xml.includes(chave)) return { achou: false as const };
+        try {
+          const pdf = await converterXmlEmPdf(xml, input.modelo);
+          return { achou: true as const, notaId: nota.id, invoiceNumber: nota.invoiceNumber, pdf, xml };
         } catch (erro) {
           erroDoMeuDanfeParaTrpc(erro);
         }

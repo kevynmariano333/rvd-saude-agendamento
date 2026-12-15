@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { homePathFor, type PortalRole } from "@/lib/portal";
 import { trpc } from "@/lib/trpc";
-import { AlertTriangle, CheckCircle2, Clock3, Download, FileCode2, FileText, Search, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, Download, FileCode2, FileText, Info, Search, XCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -85,6 +85,8 @@ export default function MeuDanfePage() {
   const [chave, setChave] = useState("");
   const [modeloDoDownload, setModeloDoDownload] = useState<Modelo>("da");
   const [busca, setBusca] = useState<{ chave: string; status: StatusDaBusca; mensagem: string } | null>(null);
+  // O resultado da procura no próprio RVDlog+: achou (com o XML) ou não achou.
+  const [noPortal, setNoPortal] = useState<{ chave: string; achou: boolean; xml?: string; nota?: string | null } | null>(null);
   const conferencias = useRef(0);
 
   useEffect(() => {
@@ -97,6 +99,20 @@ export default function MeuDanfePage() {
       if (!arquivo) return;
       salvarArquivo(nomeEmPdf(arquivo.name, xml?.name ?? "documento"), pdfDeBase64(arquivo.data));
       toast.success("PDF gerado e baixado.");
+    },
+    onError: erro => toast.error(erro.message),
+  });
+
+  const procurar = trpc.meuDanfe.procurarNoPortal.useMutation({
+    onSuccess: (resposta, variaveis) => {
+      if (!resposta) return;
+      if (resposta.achou) {
+        setNoPortal({ chave: variaveis.chave, achou: true, xml: resposta.xml, nota: resposta.invoiceNumber });
+        salvarArquivo(nomeEmPdf(resposta.pdf.name, `NFE-${variaveis.chave}`), pdfDeBase64(resposta.pdf.data));
+        toast.success("Nota achada no RVDlog+. PDF gerado sem custo.");
+      } else {
+        setNoPortal({ chave: variaveis.chave, achou: false });
+      }
     },
     onError: erro => toast.error(erro.message),
   });
@@ -140,6 +156,7 @@ export default function MeuDanfePage() {
   const chaveCompleta = chaveLimpa.length === 44;
   const statusDaBusca = busca && busca.chave === chaveLimpa ? busca : null;
   const copia = statusDaBusca ? COPIA_DO_STATUS[statusDaBusca.status] : null;
+  const resultadoNoPortal = noPortal && noPortal.chave === chaveLimpa ? noPortal : null;
 
   async function gerarPdf() {
     if (!xml) return toast.error("Escolha o arquivo XML.");
@@ -148,6 +165,16 @@ export default function MeuDanfePage() {
     } catch (erro) {
       toast.error(erro instanceof Error ? erro.message : "Não foi possível ler o XML.");
     }
+  }
+
+  function procurarNoRvdlog() {
+    if (!chaveCompleta) return toast.error("Informe a chave de acesso completa, com 44 caracteres.");
+    procurar.mutate({ chave: chaveLimpa, modelo: modeloDoDownload });
+  }
+
+  function baixarXmlDoPortal() {
+    if (!resultadoNoPortal?.xml) return;
+    salvarArquivo(`NFE-${chaveLimpa}.xml`, new Blob([resultadoNoPortal.xml], { type: "application/xml" }));
   }
 
   function buscarNaReceita() {
@@ -206,7 +233,7 @@ export default function MeuDanfePage() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-faint">Pela chave de acesso</p>
                 <h2 className="mt-1 font-display text-xl font-extrabold text-ink">Buscar e baixar NF-e</h2>
-                <p className="mt-1 text-sm text-ink-soft">A busca na Receita custa <strong>R$ 0,03</strong> no Meu Danfe, e é grátis para nota já buscada. Baixar PDF e XML de nota já buscada é grátis.</p>
+                <p className="mt-1 text-sm text-ink-soft">Procura a nota no RVDlog+ e gera o PDF sem custo.</p>
               </div>
             </div>
             <div className="mt-5 space-y-4">
@@ -215,17 +242,45 @@ export default function MeuDanfePage() {
                 <Input id="meudanfe-chave" value={chave} onChange={evento => setChave(evento.target.value)} maxLength={80} inputMode="numeric" placeholder="0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000" className="mt-2 h-11 border-line bg-surface font-mono text-rvd-plum" />
                 <p className="mt-1 text-xs text-ink-faint">{chaveLimpa.length}/44</p>
               </div>
-              <Button onClick={buscarNaReceita} disabled={!chaveCompleta || buscar.isPending || naoConfigurado} className="h-11 w-full bg-brand font-bold text-white hover:bg-brand/90">
-                <Search className="size-4" />{buscar.isPending ? "Consultando…" : "Buscar na Receita (R$ 0,03)"}
+              <p className="flex items-start gap-2 rounded-xl border border-line bg-canvas p-3 text-xs leading-5 text-ink-soft">
+                <Info className="mt-0.5 size-4 shrink-0 text-rvd-plum" />
+                <span><strong className="text-ink">Grátis apenas para notas que já estão no RVDlog+</strong>, enviadas pelo fornecedor ou registradas no recebimento. Nota que não está no sistema só pode ser buscada no Meu Danfe, que cobra R$ 0,03 por busca.</span>
+              </p>
+              <div>
+                <Label htmlFor="meudanfe-modelo-download" className="text-xs font-bold uppercase tracking-wide text-rvd-plum">Layout do PDF</Label>
+                <div className="mt-2">{seletorDeModelo(modeloDoDownload, setModeloDoDownload, "meudanfe-modelo-download")}</div>
+              </div>
+              <Button onClick={procurarNoRvdlog} disabled={!chaveCompleta || procurar.isPending || naoConfigurado} className="h-11 w-full bg-brand font-bold text-white hover:bg-brand/90">
+                <Search className="size-4" />{procurar.isPending ? "Procurando no RVDlog+…" : "Buscar no RVDlog+ e baixar PDF (grátis)"}
               </Button>
+              {resultadoNoPortal?.achou && (
+                <div className="space-y-2 rounded-xl border border-line bg-canvas p-3">
+                  <p className="flex items-start gap-2 text-sm font-semibold text-state-go">
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0" />Nota{resultadoNoPortal.nota ? ` ${resultadoNoPortal.nota}` : ""} achada no RVDlog+. PDF gerado sem custo.
+                  </p>
+                  <Button variant="outline" onClick={baixarXmlDoPortal} className="h-10 w-full border-line font-bold text-rvd-plum hover:bg-rvd-plum-pale">
+                    <FileCode2 className="size-4" />Baixar XML
+                  </Button>
+                </div>
+              )}
+              {resultadoNoPortal && !resultadoNoPortal.achou && (
+                <div className="space-y-3 rounded-xl border border-state-wait bg-state-wait-bg p-3">
+                  <p className="flex items-start gap-2 text-sm font-semibold text-ink">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-state-wait" />Esta nota não está no RVDlog+. A busca grátis só encontra notas que já estão no sistema.
+                  </p>
+                  <Button onClick={buscarNaReceita} disabled={buscar.isPending || naoConfigurado} variant="outline" className="h-10 w-full border-state-wait font-bold text-ink hover:bg-surface">
+                    <Search className="size-4" />{buscar.isPending ? "Consultando…" : "Buscar no Meu Danfe mesmo assim (R$ 0,03)"}
+                  </Button>
+                </div>
+              )}
               {copia && statusDaBusca && (
                 <p className={`flex items-start gap-2 rounded-xl border border-line bg-canvas p-3 text-sm font-semibold ${copia.tom}`}>
                   <copia.icone className="mt-0.5 size-4 shrink-0" />{copia.texto}
                 </p>
               )}
               <div className="border-t border-line pt-4">
-                <Label htmlFor="meudanfe-modelo-download" className="text-xs font-bold uppercase tracking-wide text-rvd-plum">Baixar nota já buscada</Label>
-                <div className="mt-2">{seletorDeModelo(modeloDoDownload, setModeloDoDownload, "meudanfe-modelo-download")}</div>
+                <p className="text-xs font-bold uppercase tracking-wide text-rvd-plum">Nota já buscada no Meu Danfe</p>
+                <p className="mt-1 text-xs text-ink-soft">Para baixar de novo, sem custo, uma nota que já foi buscada lá.</p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   <Button variant="outline" onClick={() => baixarPdf.mutate({ chave: chaveLimpa, modelo: modeloDoDownload })} disabled={!chaveCompleta || baixarPdf.isPending || naoConfigurado} className="h-11 border-line font-bold text-rvd-plum hover:bg-rvd-plum-pale">
                     <Download className="size-4" />{baixarPdf.isPending ? "Baixando…" : "Baixar PDF"}
