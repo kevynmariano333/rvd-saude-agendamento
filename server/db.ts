@@ -687,31 +687,6 @@ export async function datasFuradasPorNota(): Promise<Map<number, Date[]>> {
  * arquivo. A busca é pela chave exata — e não por um "começa com" —, porque o
  * que vale é o arquivo daquela nota, e não qualquer um que se pareça com ele.
  */
-/**
- * A nota do portal com esta chave de acesso que tem o XML guardado.
- *
- * É o que deixa a busca do Meu Danfe grátis: se o XML já está aqui, o PDF sai
- * da conversão, que não custa nada, em vez da busca na Receita.
- */
-export async function xmlGuardadoPelaChaveDeAcesso(chave: string) {
-  const db = await getDb();
-  if (!db) return null;
-  const [linha] = await db
-    .select({ id: appointments.id, invoiceNumber: appointments.invoiceNumber, xmlStorageKey: appointments.xmlStorageKey })
-    .from(appointments)
-    .where(
-      and(
-        // Os últimos 44 caracteres, como na trava de nota repetida: alguns XML
-        // gravam a chave com o prefixo "NFe" na frente.
-        sql`RIGHT(REPLACE(REPLACE(${appointments.invoiceAccessKey}, ' ', ''), '-', ''), 44) = ${chave}`,
-        isNotNull(appointments.xmlStorageKey),
-      ),
-    )
-    .orderBy(desc(appointments.id))
-    .limit(1);
-  return linha ?? null;
-}
-
 export async function notaPelaChaveDoArquivo(chave: string) {
   const db = await getDb();
   if (!db) return null;

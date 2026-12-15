@@ -111,15 +111,3 @@ describe("e-mails de aviso", () => {
     await expect(como(usuario("operator", 2)).staff.emailsDeAviso({ userId: 50, emails: ["a@x.com"] })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
-
-describe("Meu Danfe", () => {
-  it("só o administrador usa a tela do Meu Danfe", async () => {
-    await expect(como(usuario("operator", 2)).meuDanfe.configurado()).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(como(usuario("planejador", 3)).meuDanfe.buscar({ chave: "35261104689134000201550010000182921203700237" })).rejects.toMatchObject({ code: "FORBIDDEN" });
-  });
-
-  it("recusa chave incompleta antes de chamar a API", async () => {
-    await expect(como(usuario("admin", 1)).meuDanfe.buscar({ chave: "123" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(mocks.registrarAvisoDoSistema).not.toHaveBeenCalled();
-  });
-});

@@ -101,7 +101,6 @@ import {
   setUserRole,
   setUserEmail,
   setUserEmailsDeAviso,
-  xmlGuardadoPelaChaveDeAcesso,
   setUserEmpresas,
   salvarInscricaoDePush,
   removerInscricaoDePush,
@@ -124,7 +123,7 @@ import { scryptSync, timingSafeEqual } from "node:crypto";
 import { nanoid } from "nanoid";
 import { storageLerTexto, storagePut } from "./storage";
 import { MAX_XML_BYTES, parseInvoiceXml } from "./xmlInvoice";
-import { baixarPdfDaNota, baixarXmlDaNota, buscarNotaPelaChave, chaveDeAcessoLimpa, converterXmlEmPdf, ErroDoMeuDanfe, meuDanfeConfigurado, MODELOS_DE_PDF } from "./meuDanfe";
+import { converterXmlEmPdf, ErroDoMeuDanfe, MODELOS_DE_PDF } from "./meuDanfe";
 import { ENV } from "./_core/env";
 import { limparFalhas, registrarFalha, segundosDeEspera } from "./loginThrottle";
 import { estadoDasContasDeTeste } from "./contasDeTeste";
@@ -661,13 +660,6 @@ function erroDoMeuDanfeParaTrpc(erro: unknown): never {
     throw new TRPCError({ code, message: erro.message });
   }
   throw erro;
-}
-
-/** A chave de acesso digitada, já no formato da API — ou o erro para a tela. */
-function chaveDoMeuDanfe(texto: string): string {
-  const chave = chaveDeAcessoLimpa(texto);
-  if (!chave) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a chave de acesso completa, com 44 caracteres." });
-  return chave;
 }
 
 export const appRouter = router({
@@ -2580,84 +2572,27 @@ export const appRouter = router({
       }),
   }),
   /**
-   * Meu Danfe: conversão de XML em PDF, busca de NF-e pela chave e download.
-   *
-   * Só do administrador. A busca pela chave custa R$ 0,03 no Meu Danfe — por
-   * isso cada busca fica no registro do sistema, com quem pediu.
+   * Meu Danfe: o DANFE da nota a partir do XML, pela API de conversão, que é
+   * grátis. Nada é buscado na Receita: só entra nota que já está no RVDlog+.
    */
   meuDanfe: router({
-    configurado: adminProcedure.query(() => ({ configurado: meuDanfeConfigurado() })),
-    converter: adminProcedure
-      .input(z.object({ xmlBase64: z.string().min(1).max(Math.ceil((MAX_XML_BYTES * 4) / 3) + 8), modelo: z.enum(MODELOS_DE_PDF).default("da") }))
-      .mutation(async ({ input }) => {
-        const bytes = Buffer.from(input.xmlBase64, "base64");
-        if (!bytes.length || bytes.length > MAX_XML_BYTES) throw new TRPCError({ code: "BAD_REQUEST", message: "O XML deve ter até 2 MB." });
-        const xml = bytes.toString("utf8").replace(/^\uFEFF/, "");
-        if (!xml.trimStart().startsWith("<")) throw new TRPCError({ code: "BAD_REQUEST", message: "O arquivo enviado não é um XML." });
-        try {
-          return await converterXmlEmPdf(xml, input.modelo);
-        } catch (erro) {
-          erroDoMeuDanfeParaTrpc(erro);
-        }
-      }),
     /**
-     * Procura a nota primeiro no próprio RVDlog+. Grátis.
+     * O DANFE de uma nota do portal, a partir do XML que ela trouxe.
      *
-     * Achou o XML aqui: o PDF sai da conversão, que o Meu Danfe não cobra, e o
-     * XML vai junto para baixar. Não achou: a tela avisa, e só então oferece a
-     * busca paga na Receita.
+     * Fica na linha da nota, no lugar do clipe do XML e do espelho: quem
+     * confere carga quer o DANFE, não o arquivo do sistema. Vale para quem
+     * trabalha na mesa e enxerga a nota.
      */
-    procurarNoPortal: adminProcedure
-      .input(z.object({ chave: z.string().max(80), modelo: z.enum(MODELOS_DE_PDF).default("da") }))
-      .mutation(async ({ input }) => {
-        const chave = chaveDoMeuDanfe(input.chave);
-        const nota = await xmlGuardadoPelaChaveDeAcesso(chave);
-        if (!nota?.xmlStorageKey) return { achou: false as const };
-        let xml: string;
-        try {
-          xml = (await storageLerTexto(nota.xmlStorageKey)).replace(/^\uFEFF/, "");
-        } catch (erro) {
-          console.error("[Meu Danfe] não consegui ler o XML guardado da nota", nota.id, erro);
-          return { achou: false as const };
-        }
-        // O campo também guarda o documento da nota de serviço: só vale se for
-        // XML e for desta chave.
-        if (!xml.trimStart().startsWith("<") || !xml.includes(chave)) return { achou: false as const };
-        try {
-          const pdf = await converterXmlEmPdf(xml, input.modelo);
-          return { achou: true as const, notaId: nota.id, invoiceNumber: nota.invoiceNumber, pdf, xml };
-        } catch (erro) {
-          erroDoMeuDanfeParaTrpc(erro);
-        }
-      }),
-    buscar: adminProcedure
-      .input(z.object({ chave: z.string().max(80) }))
+    danfeDaNota: protectedProcedure
+      .input(z.object({ appointmentId: z.number().int().positive(), modelo: z.enum(MODELOS_DE_PDF).default("da") }))
       .mutation(async ({ ctx, input }) => {
-        const chave = chaveDoMeuDanfe(input.chave);
+        assertSchedulingDesk(ctx.user.role);
+        const appointment = await getAccessibleAppointment(ctx.user, input.appointmentId);
+        if (appointment.source === "servico") throw new TRPCError({ code: "BAD_REQUEST", message: "Nota de serviço não tem DANFE." });
+        if (!appointment.xmlStorageKey) throw new TRPCError({ code: "NOT_FOUND", message: "Esta nota não tem XML guardado." });
+        const xml = (await storageLerTexto(appointment.xmlStorageKey)).replace(/^\uFEFF/, "");
         try {
-          const busca = await buscarNotaPelaChave(chave);
-          await registrarAvisoDoSistema("meu-danfe-busca", `chave ${chave} · ${busca.status} · pedida pelo usuário ${ctx.user.id}`);
-          return busca;
-        } catch (erro) {
-          erroDoMeuDanfeParaTrpc(erro);
-        }
-      }),
-    baixarPdf: adminProcedure
-      .input(z.object({ chave: z.string().max(80), modelo: z.enum(MODELOS_DE_PDF).default("da") }))
-      .mutation(async ({ input }) => {
-        const chave = chaveDoMeuDanfe(input.chave);
-        try {
-          return await baixarPdfDaNota(chave, input.modelo);
-        } catch (erro) {
-          erroDoMeuDanfeParaTrpc(erro);
-        }
-      }),
-    baixarXml: adminProcedure
-      .input(z.object({ chave: z.string().max(80) }))
-      .mutation(async ({ input }) => {
-        const chave = chaveDoMeuDanfe(input.chave);
-        try {
-          return await baixarXmlDaNota(chave);
+          return { numero: appointment.invoiceNumber, pdf: await converterXmlEmPdf(xml, input.modelo) };
         } catch (erro) {
           erroDoMeuDanfeParaTrpc(erro);
         }

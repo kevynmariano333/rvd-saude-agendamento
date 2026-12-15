@@ -1,19 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "../drizzle/schema";
 
-// A busca pela chave procura primeiro no próprio RVDlog+: achou o XML aqui, o
-// PDF sai da conversão, que o Meu Danfe não cobra. A busca paga na Receita
-// não pode ser chamada nesse caminho.
+// O DANFE da nota sai do XML que ela já trouxe para o RVDlog+, pela conversão
+// do Meu Danfe, que é grátis. Nada é buscado na Receita.
 
 const mocks = vi.hoisted(() => ({
-  xmlGuardadoPelaChaveDeAcesso: vi.fn(),
-  registrarAvisoDoSistema: vi.fn(),
+  getAppointmentById: vi.fn(),
   storageLerTexto: vi.fn(),
 }));
 
 vi.mock("./db", async importOriginal => {
   const actual = await importOriginal<typeof import("./db")>();
-  return { ...actual, xmlGuardadoPelaChaveDeAcesso: mocks.xmlGuardadoPelaChaveDeAcesso, registrarAvisoDoSistema: mocks.registrarAvisoDoSistema };
+  return { ...actual, getAppointmentById: mocks.getAppointmentById };
 });
 vi.mock("./storage", async importOriginal => {
   const actual = await importOriginal<typeof import("./storage")>();
@@ -21,53 +19,55 @@ vi.mock("./storage", async importOriginal => {
 });
 
 const { appRouter } = await import("./routers");
-const { esquecerChamadasRecentes } = await import("./meuDanfe");
 
-const CHAVE = "35261104689134000201550010000182921203700237";
-const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe${CHAVE}"><ide><nNF>18292</nNF></ide></infNFe></NFe></nfeProc>`;
+const HOSPITAL = "06033403000113";
+const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe35261104689134000201550010000182921203700237"><ide><nNF>18292</nNF></ide></infNFe></NFe></nfeProc>`;
 
-function admin(): User {
+function usuario(role: User["role"]): User {
   const agora = new Date();
-  return { id: 1, openId: "t-admin", name: "Admin", email: "admin@x.com", loginMethod: "test", passwordHash: null, role: "admin", companyCnpj: null, empresasOperadas: null, accessStatus: "approved", createdAt: agora, updatedAt: agora, lastSignedIn: agora } as unknown as User;
+  return { id: 1, openId: `t-${role}`, name: "Teste", email: `${role}@x.com`, loginMethod: "test", passwordHash: null, role, companyCnpj: null, empresasOperadas: null, accessStatus: "approved", createdAt: agora, updatedAt: agora, lastSignedIn: agora } as unknown as User;
 }
 const como = (user: User) => appRouter.createCaller({ user, req: { protocol: "https", headers: {} }, res: { clearCookie: vi.fn(), cookie: vi.fn() } } as never);
 
-describe("Meu Danfe: busca grátis no RVDlog+", () => {
+describe("DANFE da nota pelo Meu Danfe", () => {
   const fetchFalso = vi.fn();
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.MEUDANFE_API_KEY = "chave-de-teste";
-    esquecerChamadasRecentes();
     fetchFalso.mockReset();
     vi.stubGlobal("fetch", fetchFalso);
+    mocks.getAppointmentById.mockResolvedValue({ id: 7, supplierId: 50, status: "received", source: "manual_xml", invoiceNumber: "18292", recipientCnpj: HOSPITAL, xmlStorageKey: "xml/7.xml" });
+    mocks.storageLerTexto.mockResolvedValue(XML);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     delete process.env.MEUDANFE_API_KEY;
   });
 
-  it("achou o XML no portal: gera o PDF pela conversão e não usa a busca paga", async () => {
-    mocks.xmlGuardadoPelaChaveDeAcesso.mockResolvedValue({ id: 7, invoiceNumber: "18292", xmlStorageKey: "xml/7.xml" });
-    mocks.storageLerTexto.mockResolvedValue(XML);
+  it("gera o DANFE pela conversão, com o XML guardado da nota", async () => {
     fetchFalso.mockResolvedValue(new Response(JSON.stringify({ name: "NFE.pdf", type: "NFE", format: "BASE64", data: "JVBERi0=" }), { status: 200 }));
-    const resposta = await como(admin()).meuDanfe.procurarNoPortal({ chave: CHAVE });
-    expect(resposta).toMatchObject({ achou: true, invoiceNumber: "18292", xml: XML, pdf: { data: "JVBERi0=" } });
+    const resposta = await como(usuario("operator")).meuDanfe.danfeDaNota({ appointmentId: 7 });
+    expect(resposta).toMatchObject({ numero: "18292", pdf: { data: "JVBERi0=" } });
     expect(fetchFalso).toHaveBeenCalledTimes(1);
     expect(fetchFalso.mock.calls[0][0]).toBe("https://api.meudanfe.com.br/v2/fd/convert/xml-to-da");
+    expect(fetchFalso.mock.calls[0][1].body).toBe(XML);
   });
 
-  it("não achou no portal: avisa e não chama o Meu Danfe", async () => {
-    mocks.xmlGuardadoPelaChaveDeAcesso.mockResolvedValue(null);
-    const resposta = await como(admin()).meuDanfe.procurarNoPortal({ chave: CHAVE });
-    expect(resposta).toEqual({ achou: false });
+  it("nota de serviço não tem DANFE", async () => {
+    mocks.getAppointmentById.mockResolvedValue({ id: 8, supplierId: 50, status: "received", source: "servico", invoiceNumber: "1", recipientCnpj: HOSPITAL, xmlStorageKey: "servico/8.pdf" });
+    await expect(como(usuario("admin")).meuDanfe.danfeDaNota({ appointmentId: 8 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 
-  it("arquivo guardado que não é o XML desta chave conta como não achado", async () => {
-    mocks.xmlGuardadoPelaChaveDeAcesso.mockResolvedValue({ id: 8, invoiceNumber: null, xmlStorageKey: "servico/8.pdf" });
-    mocks.storageLerTexto.mockResolvedValue("%PDF-1.4 documento de serviço");
-    const resposta = await como(admin()).meuDanfe.procurarNoPortal({ chave: CHAVE });
-    expect(resposta).toEqual({ achou: false });
+  it("nota sem XML guardado avisa e não chama o Meu Danfe", async () => {
+    mocks.getAppointmentById.mockResolvedValue({ id: 9, supplierId: 50, status: "received", source: "portal", invoiceNumber: "2", recipientCnpj: HOSPITAL, xmlStorageKey: null });
+    await expect(como(usuario("admin")).meuDanfe.danfeDaNota({ appointmentId: 9 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(fetchFalso).not.toHaveBeenCalled();
+  });
+
+  it("fornecedor e portaria não usam este botão", async () => {
+    await expect(como(usuario("supplier")).meuDanfe.danfeDaNota({ appointmentId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(como(usuario("portaria")).meuDanfe.danfeDaNota({ appointmentId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 });
