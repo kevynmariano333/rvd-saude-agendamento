@@ -31,4 +31,17 @@ describe("novidades", () => {
     expect([...datas].sort()).toEqual(datas);
     expect(ultimaNovidade()).toBe(ids[ids.length - 1]);
   });
+
+  it("mensagem com data de saída some depois do prazo, para quem ainda não viu", () => {
+    const comPrazo: Novidade[] = [{ id: "natal", data: "2026-12-15", titulo: "Natal", texto: "t", perfis: ["supplier"], tipo: "mensagem", ate: "2027-01-03" }];
+    expect(novidadesNaoVistas("supplier", null, new Date("2027-01-03T12:00:00Z"), comPrazo).map(n => n.id)).toEqual(["natal"]);
+    expect(novidadesNaoVistas("supplier", null, new Date("2027-01-04T12:00:00Z"), comPrazo)).toEqual([]);
+  });
+
+  it("a mensagem de boas-festas vai para fornecedores e planejadores, e não para a portaria", () => {
+    const natal = new Date("2026-12-20T12:00:00Z");
+    expect(novidadesNaoVistas("supplier", null, natal).some(n => n.tipo === "mensagem")).toBe(true);
+    expect(novidadesNaoVistas("planejador", null, natal).some(n => n.tipo === "mensagem")).toBe(true);
+    expect(novidadesNaoVistas("portaria", null, natal)).toEqual([]);
+  });
 });

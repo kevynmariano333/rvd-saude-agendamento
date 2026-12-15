@@ -14,6 +14,15 @@ export type Novidade = {
   titulo: string;
   texto: string;
   perfis: readonly PerfilDaNovidade[];
+  /**
+   * "mensagem" é um recado da equipe (boas-festas, por exemplo), com visual e
+   * assinatura próprios; o padrão é uma atualização do portal.
+   */
+  tipo?: "atualizacao" | "mensagem";
+  /** Quem assina a mensagem. */
+  assinatura?: string;
+  /** AAAA-MM-DD: depois deste dia, quem ainda não viu não vê mais. */
+  ate?: string;
 };
 
 const MESA: readonly PerfilDaNovidade[] = ["admin", "operator", "planejador", "planejador_leitura"];
@@ -62,6 +71,34 @@ export const NOVIDADES: readonly Novidade[] = [
     texto: "Os botões DANFE e XML, na linha de cada nota, baixam o DANFE oficial em PDF e o XML com um clique.",
     perfis: [...MESA, "supplier"],
   },
+  {
+    id: "2026-12-boas-festas-fornecedores",
+    data: "2026-12-15",
+    tipo: "mensagem",
+    titulo: "Obrigado pela parceria em 2026!",
+    texto:
+      "Queremos agradecer de coração a cada fornecedor que caminhou com a gente neste ano. Cada nota enviada, cada entrega agendada e cada caminhão que chegou no horário fizeram a nossa operação acontecer — e nada disso seria possível sem a sua parceria.\n\n" +
+      "Que o Natal traga paz, saúde e momentos de alegria ao lado de quem você ama, e que 2027 chegue com ainda mais parceria, conquistas e boas entregas.\n\n" +
+      "Feliz Natal e um próspero Ano Novo!",
+    assinatura: "Kevyn Mariano",
+    // Sai do ar no dia 4 de janeiro: o 3 é o último dia em que aparece.
+    ate: "2027-01-03",
+    perfis: ["supplier"],
+  },
+  {
+    id: "2026-12-boas-festas-planejadores",
+    data: "2026-12-15",
+    tipo: "mensagem",
+    titulo: "Obrigado por tudo em 2026!",
+    texto:
+      "Mais um ano de muito trabalho chega ao fim, e quero agradecer a cada um de vocês pela dedicação. Obrigado por cada agenda organizada, cada nota tratada e cada problema resolvido com cuidado — foi esse empenho que fez o RVDlog+ funcionar todos os dias.\n\n" +
+      "Que o Natal renove as energias e traga paz para vocês e suas famílias, e que 2027 seja um ano de saúde, conquistas e muitas alegrias.\n\n" +
+      "Feliz Natal e um próspero Ano Novo!",
+    assinatura: "Kevyn Mariano",
+    // Sai do ar no dia 4 de janeiro: o 3 é o último dia em que aparece.
+    ate: "2027-01-03",
+    perfis: ["planejador", "planejador_leitura"],
+  },
 ];
 
 /** Para quem nunca fechou a janela: só o que entrou no ar nestes últimos dias. */
@@ -77,8 +114,10 @@ const DIAS_PARA_QUEM_NUNCA_VIU = 30;
 export function novidadesNaoVistas(perfil: string, ultimaVista: string | null | undefined, hoje: Date = new Date(), lista: readonly Novidade[] = NOVIDADES): Novidade[] {
   const posicao = ultimaVista ? lista.findIndex(novidade => novidade.id === ultimaVista) : -1;
   const limite = new Date(hoje.getTime() - DIAS_PARA_QUEM_NUNCA_VIU * 86_400_000).toISOString().slice(0, 10);
+  const hojeIso = hoje.toISOString().slice(0, 10);
   return lista.filter((novidade, indice) => {
     if (!novidade.perfis.includes(perfil as PerfilDaNovidade)) return false;
+    if (novidade.ate && hojeIso > novidade.ate) return false;
     if (posicao >= 0) return indice > posicao;
     return novidade.data >= limite;
   });
