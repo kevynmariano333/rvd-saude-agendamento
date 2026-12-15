@@ -48,12 +48,24 @@ describe("novidades", () => {
 
   it("quem já fechou a janela antes recebe a mensagem nova que entrou depois", () => {
     const natal = new Date("2026-12-20T12:00:00Z");
-    const ids = novidadesNaoVistas("operator", "2026-12-boas-festas-planejadores", natal).map(n => n.id);
+    const ids = novidadesNaoVistas("operator", "2026-12-boas-festas-planejadores", natal).filter(n => n.tipo === "mensagem").map(n => n.id);
     expect(ids).toEqual(["2026-12-boas-festas-operadores"]);
   });
 
   it("o administrador recebe a mesma mensagem dos operadores", () => {
     const natal = new Date("2026-12-20T12:00:00Z");
     expect(novidadesNaoVistas("admin", null, natal).filter(n => n.tipo === "mensagem").map(n => n.id)).toEqual(["2026-12-boas-festas-operadores"]);
+  });
+});
+
+describe("aviso do Dashboard novo", () => {
+  it("aparece para a mesa e não para fornecedor nem portaria", () => {
+    const dia = new Date("2026-12-16T12:00:00Z");
+    for (const perfil of ["admin", "operator", "planejador", "planejador_leitura"]) {
+      expect(novidadesNaoVistas(perfil, "2026-12-boas-festas-portaria", dia).map(n => n.id)).toEqual(["2026-12-15-dashboard-indice"]);
+    }
+    for (const perfil of ["supplier", "portaria"]) {
+      expect(novidadesNaoVistas(perfil, "2026-12-boas-festas-portaria", dia)).toEqual([]);
+    }
   });
 });

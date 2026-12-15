@@ -224,3 +224,25 @@ describe("buildDashboardMetrics: comparação, situação e unidade", () => {
     expect(metrics.receivedCount).toBe(2);
   });
 });
+
+describe("buildDashboardMetrics: o que cada um enxerga", () => {
+  const nota = (cnpj: string) => ({ status: "completed" as const, recipientCnpj: cnpj, createdAt: new Date("2026-12-01T08:00:00"), scheduledFor: new Date("2026-12-03T09:00:00"), receivedAt: new Date("2026-12-03T10:00:00"), supplierName: null, invoiceSupplierName: "Fornecedor", invoiceSupplierCnpj: "11111111000111", invoiceTotalCents: 1000, invoiceVolumeCount: 1 });
+  const notas = [nota("06033403000113"), nota("43293604002120"), nota("39283469000110"), nota("45295469000133")];
+  const periodo = { month: 12, year: 2026, now: new Date("2026-12-15T12:00:00") };
+
+  it("o administrador vê as três empresas e pode filtrar qualquer unidade", () => {
+    const metrics = buildDashboardMetrics(notas, { ...periodo, empresas: null });
+    expect(metrics.receivedCount).toBe(4);
+    expect(metrics.unidadesDisponiveis).toEqual(expect.arrayContaining(["HSH", "MSH", "RVD", "LLT"]));
+  });
+
+  it("quem trabalha numa empresa só vê as unidades dela, nem filtrando outra", () => {
+    const rvd = buildDashboardMetrics(notas, { ...periodo, empresas: ["rvd"] });
+    expect(rvd.receivedCount).toBe(1);
+    expect(rvd.unidadesDisponiveis).toEqual(["RVD"]);
+    const tentando = buildDashboardMetrics(notas, { ...periodo, empresas: ["rvd"], unidade: "HSH" });
+    expect(tentando.unidade).toBeNull();
+    expect(tentando.receivedCount).toBe(1);
+    expect(buildDashboardMetrics(notas, { ...periodo, empresas: ["amil"] }).unidadesDisponiveis).toEqual(["HSH", "MSH"]);
+  });
+});
