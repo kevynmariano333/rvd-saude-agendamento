@@ -2879,7 +2879,7 @@ export const appRouter = router({
       }),
   }),
   analytics: router({
-    dashboard: protectedProcedure.input(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(2020).max(2100), day: z.number().int().min(1).max(31).optional() })).query(async ({ ctx, input }) => {
+    dashboard: protectedProcedure.input(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(2020).max(2100), day: z.number().int().min(1).max(31).optional(), unidade: z.string().trim().max(10).optional() })).query(async ({ ctx, input }) => {
       assertSchedulingDesk(ctx.user.role);
       // O painel é da empresa que a pessoa atende: ela não lê o volume, o
       // ranking nem o tempo de espera de outra. O corte vale na consulta e de

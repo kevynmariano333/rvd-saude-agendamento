@@ -1,4 +1,4 @@
-import { ranquearFornecedores, recortarRanking } from "../shared/qualificacaoDoFornecedor";
+import { chegouNoDia, ranquearFornecedores, recortarRanking } from "../shared/qualificacaoDoFornecedor";
 import type { AppointmentStatus } from "../drizzle/schema";
 import { UNIDADES, unidadePorCnpj } from "../shared/recipients";
 import { notaNoEscopo, type EscopoDeEmpresas } from "../shared/empresas";
@@ -75,7 +75,45 @@ export type DashboardPeriod = {
    * administrador chega a ele assim.
    */
   empresas?: EscopoDeEmpresas;
+  /**
+   * A sigla de uma unidade, quando o painel olha só para ela. O recorte vale
+   * para tudo — cartões, gráficos e ranking —, e não só para a barra.
+   */
+  unidade?: string | null;
 };
+
+/**
+ * O período com que o painel se compara: o mesmo trecho do mês anterior.
+ *
+ * No mês que está em curso, o mês anterior inteiro seria uma comparação
+ * desonesta — quinze dias contra trinta. Então vai até o mesmo dia de lá. Com
+ * um dia escolhido, é o mesmo dia do mês anterior (ou o último, se lá não
+ * houver).
+ */
+export function periodoAnterior(period: { month: number; year: number; day: number | null }, now: Date) {
+  const inicio = new Date(period.year, period.month - 2, 1);
+  const diasNoAnterior = new Date(period.year, period.month - 1, 0).getDate();
+  if (period.day) {
+    const dia = Math.min(period.day, diasNoAnterior);
+    return { start: new Date(inicio.getFullYear(), inicio.getMonth(), dia), end: new Date(inicio.getFullYear(), inicio.getMonth(), dia + 1) };
+  }
+  const emCurso = now.getFullYear() === period.year && now.getMonth() + 1 === period.month;
+  const ate = emCurso ? Math.min(now.getDate(), diasNoAnterior) : diasNoAnterior;
+  return { start: inicio, end: new Date(inicio.getFullYear(), inicio.getMonth(), ate + 1) };
+}
+
+/** Quantas entregas tinham data combinada, e em quantas a carga chegou no dia. */
+function contarNoDia(items: DashboardAppointment[]) {
+  let combinadas = 0;
+  let noDia = 0;
+  for (const item of items) {
+    const chegou = chegouNoDia({ cnpj: item.invoiceSupplierCnpj, nome: item.invoiceSupplierName, status: item.status, scheduledFor: item.scheduledFor, receivedAt: item.receivedAt, semAgendamento: item.semAgendamento });
+    if (chegou === null) continue;
+    combinadas += 1;
+    if (chegou) noDia += 1;
+  }
+  return { combinadas, noDia };
+}
 
 /** Os rótulos do gráfico por mês, curtos porque são doze numa linha só. */
 const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -103,8 +141,13 @@ export function buildDashboardMetrics(todas: DashboardAppointment[], period: Das
   // Filtrar só o gráfico deixaria o nome de um fornecedor da LLT no ranking da
   // Amil.
   const empresas = period.empresas ?? null;
-  const items = todas.filter(item => notaNoEscopo(empresas, item.recipientCnpj));
-  const siglas = siglasDoEscopo(empresas);
+  const todasDoEscopo = todas.filter(item => notaNoEscopo(empresas, item.recipientCnpj));
+  const siglasDaEmpresa = siglasDoEscopo(empresas);
+  // Uma unidade que não é da empresa não recorta nada: vira o painel inteiro,
+  // e não um painel zerado que parece falta de dados.
+  const unidade = period.unidade && siglasDaEmpresa.includes(period.unidade) ? period.unidade : null;
+  const items = unidade ? todasDoEscopo.filter(item => siglaDaUnidade(item.recipientCnpj) === unidade) : todasDoEscopo;
+  const siglas = unidade ? [unidade] : siglasDaEmpresa;
   const daysInMonth = new Date(period.year, period.month, 0).getDate();
   // Um dia que não existe no mês escolhido — 31 em setembro, 30 em fevereiro —
   // não pode virar um período vazio: aí o painel mostra o mês inteiro.
@@ -155,6 +198,10 @@ export function buildDashboardMetrics(todas: DashboardAppointment[], period: Das
     receivedBySupplier.set(supplier, (receivedBySupplier.get(supplier) ?? 0) + 1);
   });
 
+  const anterior = periodoAnterior({ month: period.month, year: period.year, day }, now);
+  const receivedAntes = items.filter(item => isWithinPeriod(item.receivedAt, anterior.start, anterior.end));
+  const rejeitadas = items.filter(item => item.status === "rejected" && isWithinPeriod(item.updatedAt ?? null, start, end));
+
   const waitMinutes = pending.reduce((total, item) => total + Math.max(0, Math.floor((now.getTime() - item.createdAt.getTime()) / 60_000)), 0);
   const averageWaitMinutes = pending.length ? Math.round(waitMinutes / pending.length) : 0;
 
@@ -169,13 +216,44 @@ export function buildDashboardMetrics(todas: DashboardAppointment[], period: Das
     // Volumes e a divisão por unidade no período escolhido: é o que o gráfico
     // mostra dia a dia, somado, para quem quer o número e não a forma.
     receivedVolumes: received.reduce((sum, item) => sum + (item.invoiceVolumeCount ?? 0), 0),
-    receivedPorUnidade: siglas.map(sigla => ({
-      sigla,
-      notas: received.filter(item => siglaDaUnidade(item.recipientCnpj) === sigla).length,
-      volumes: received
-        .filter(item => siglaDaUnidade(item.recipientCnpj) === sigla)
-        .reduce((sum, item) => sum + (item.invoiceVolumeCount ?? 0), 0),
-    })),
+    receivedPorUnidade: siglas.map(sigla => {
+      const daUnidade = received.filter(item => siglaDaUnidade(item.recipientCnpj) === sigla);
+      return {
+        sigla,
+        notas: daUnidade.length,
+        volumes: daUnidade.reduce((sum, item) => sum + (item.invoiceVolumeCount ?? 0), 0),
+        valorCents: daUnidade.reduce((sum, item) => sum + (item.invoiceTotalCents ?? 0), 0),
+        notasAntes: receivedAntes.filter(item => siglaDaUnidade(item.recipientCnpj) === sigla).length,
+        ...contarNoDia(daUnidade),
+      };
+    }),
+    /** A unidade que o painel está recortando, ou null para todas. */
+    unidade,
+    /** As unidades que a pessoa pode escolher no filtro. */
+    unidadesDisponiveis: siglasDaEmpresa.filter(sigla => sigla !== OUTROS),
+    /** Entregas com data combinada no período, e quantas chegaram no dia. */
+    noDiaCombinado: contarNoDia(received),
+    /**
+     * Onde estão as notas do período. As pendentes não têm data: entram todas,
+     * como no cartão de pendentes. As recebidas se dividem entre as que ainda
+     * estão na conferência e as já concluídas.
+     */
+    situacao: {
+      pendentes: pending.length,
+      agendadas: scheduledCount,
+      recebidas: received.filter(item => item.status !== "completed").length,
+      concluidas: received.filter(item => item.status === "completed").length,
+      recusadas: rejeitadas.length,
+    },
+    /** O mesmo trecho do mês anterior, para os cartões dizerem se subiu ou caiu. */
+    anterior: {
+      inicio: anterior.start,
+      fim: anterior.end,
+      notas: receivedAntes.length,
+      volumes: receivedAntes.reduce((sum, item) => sum + (item.invoiceVolumeCount ?? 0), 0),
+      valorCents: receivedAntes.reduce((sum, item) => sum + (item.invoiceTotalCents ?? 0), 0),
+      ...contarNoDia(receivedAntes),
+    },
     dailyReceived,
     monthlyReceived,
     // A qualificação olha o período inteiro escolhido, e não só o que foi

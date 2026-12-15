@@ -121,7 +121,7 @@ describe("a divisão por unidade e os volumes", () => {
       { month: 8, year: 2026, now: new Date("2026-08-20T10:00:00"), empresas: ["amil"] },
     );
     expect(metrics.receivedVolumes).toBe(12);
-    expect(metrics.receivedPorUnidade).toEqual([
+    expect(metrics.receivedPorUnidade.map(({ sigla, notas, volumes }) => ({ sigla, notas, volumes }))).toEqual([
       { sigla: "HSH", notas: 1, volumes: 12 },
       { sigla: "MSH", notas: 1, volumes: 0 },
       { sigla: "Outros", notas: 0, volumes: 0 },
@@ -186,3 +186,41 @@ describe("a divisão por unidade e os volumes", () => {
   });
 });
 
+
+describe("buildDashboardMetrics: comparação, situação e unidade", () => {
+  const HSH = "06033403000113";
+  const MSH = "43293604002120";
+  const base = { supplierName: null, invoiceSupplierName: "Fornecedor", invoiceSupplierCnpj: "11111111000111", invoiceVolumeCount: 2 };
+  const notas = [
+    { ...base, status: "completed" as const, recipientCnpj: HSH, createdAt: new Date("2026-12-01T08:00:00"), scheduledFor: new Date("2026-12-03T09:00:00"), receivedAt: new Date("2026-12-03T10:00:00"), invoiceTotalCents: 1000 },
+    { ...base, status: "received" as const, recipientCnpj: MSH, createdAt: new Date("2026-12-01T08:00:00"), scheduledFor: new Date("2026-12-04T09:00:00"), receivedAt: new Date("2026-12-07T10:00:00"), invoiceTotalCents: 2000 },
+    { ...base, status: "rejected" as const, recipientCnpj: MSH, createdAt: new Date("2026-12-01T08:00:00"), scheduledFor: null, receivedAt: null, invoiceTotalCents: 500, updatedAt: new Date("2026-12-05T10:00:00") },
+    { ...base, status: "completed" as const, recipientCnpj: HSH, createdAt: new Date("2026-11-01T08:00:00"), scheduledFor: new Date("2026-11-10T09:00:00"), receivedAt: new Date("2026-11-10T10:00:00"), invoiceTotalCents: 4000 },
+    // Depois do dia 15 de novembro: fica fora do mesmo período.
+    { ...base, status: "completed" as const, recipientCnpj: HSH, createdAt: new Date("2026-11-01T08:00:00"), scheduledFor: new Date("2026-11-20T09:00:00"), receivedAt: new Date("2026-11-20T10:00:00"), invoiceTotalCents: 9000 },
+  ];
+  const agora = new Date("2026-12-15T12:00:00");
+
+  it("compara com o mesmo trecho do mês anterior e separa a situação das notas", () => {
+    const metrics = buildDashboardMetrics(notas, { month: 12, year: 2026, now: agora });
+    expect(metrics.anterior).toMatchObject({ notas: 1, valorCents: 4000, volumes: 2, combinadas: 1, noDia: 1 });
+    expect(metrics.situacao).toEqual({ pendentes: 0, agendadas: 0, recebidas: 1, concluidas: 1, recusadas: 1 });
+    expect(metrics.noDiaCombinado).toEqual({ combinadas: 2, noDia: 1 });
+    expect(metrics.receivedPorUnidade.find(unidade => unidade.sigla === "HSH")).toMatchObject({ notas: 1, valorCents: 1000, notasAntes: 1, noDia: 1 });
+  });
+
+  it("recorta o painel inteiro numa unidade", () => {
+    const metrics = buildDashboardMetrics(notas, { month: 12, year: 2026, now: agora, unidade: "MSH" });
+    expect(metrics.unidade).toBe("MSH");
+    expect(metrics.receivedCount).toBe(1);
+    expect(metrics.situacao.recusadas).toBe(1);
+    expect(metrics.anterior.notas).toBe(0);
+    expect(metrics.receivedPorUnidade.map(unidade => unidade.sigla)).toEqual(["MSH"]);
+  });
+
+  it("ignora uma unidade que não é da empresa", () => {
+    const metrics = buildDashboardMetrics(notas, { month: 12, year: 2026, now: agora, unidade: "XYZ" });
+    expect(metrics.unidade).toBeNull();
+    expect(metrics.receivedCount).toBe(2);
+  });
+});

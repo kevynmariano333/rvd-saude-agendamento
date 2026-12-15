@@ -70,7 +70,11 @@ export default function OperatorDashboard() {
   // A RVD e a LLT não têm backlog: a aba sai junto, em vez de mostrar uma fila
   // que nunca terá nota.
   const { recursos: recursosDaEmpresa } = useEmpresaDoUsuario();
-  const [activeStatus, setActiveStatus] = useState<StatusTab>("all");
+  // O Dashboard abre a lista já filtrada: "?status=pending" cai direto na aba.
+  const [activeStatus, setActiveStatus] = useState<StatusTab>(() => {
+    const doLink = new URLSearchParams(window.location.search).get("status");
+    return tabs.some(tab => tab.id === doLink) ? (doLink as StatusTab) : "all";
+  });
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [date, setDate] = useState("");
   const [dailyFilterDate, setDailyFilterDate] = useState<string | null>(null);
