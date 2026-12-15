@@ -38,10 +38,17 @@ describe("novidades", () => {
     expect(novidadesNaoVistas("supplier", null, new Date("2027-01-04T12:00:00Z"), comPrazo)).toEqual([]);
   });
 
-  it("a mensagem de boas-festas vai para fornecedores e planejadores, e não para a portaria", () => {
+  it("cada equipe recebe a sua mensagem de boas-festas, e só uma", () => {
     const natal = new Date("2026-12-20T12:00:00Z");
-    expect(novidadesNaoVistas("supplier", null, natal).some(n => n.tipo === "mensagem")).toBe(true);
-    expect(novidadesNaoVistas("planejador", null, natal).some(n => n.tipo === "mensagem")).toBe(true);
-    expect(novidadesNaoVistas("portaria", null, natal)).toEqual([]);
+    for (const perfil of ["supplier", "planejador", "operator", "portaria"]) {
+      expect(novidadesNaoVistas(perfil, null, natal).filter(n => n.tipo === "mensagem")).toHaveLength(1);
+    }
+    expect(novidadesNaoVistas("operacao", null, natal).filter(n => n.tipo === "mensagem")).toHaveLength(0);
+  });
+
+  it("quem já fechou a janela antes recebe a mensagem nova que entrou depois", () => {
+    const natal = new Date("2026-12-20T12:00:00Z");
+    const ids = novidadesNaoVistas("operator", "2026-12-boas-festas-planejadores", natal).map(n => n.id);
+    expect(ids).toEqual(["2026-12-boas-festas-operadores"]);
   });
 });

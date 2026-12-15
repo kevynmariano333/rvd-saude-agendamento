@@ -99,6 +99,34 @@ export const NOVIDADES: readonly Novidade[] = [
     ate: "2027-01-03",
     perfis: ["planejador", "planejador_leitura"],
   },
+  {
+    id: "2026-12-boas-festas-operadores",
+    data: "2026-12-15",
+    tipo: "mensagem",
+    titulo: "Obrigado por estarem comigo em 2026!",
+    texto:
+      "Este ano foi de muito trabalho, e cada um de vocês fez a diferença. Obrigado por cada nota recebida, cada agendamento conferido, cada carga recebida com cuidado e por cada dia em que a gente resolveu junto o que parecia impossível. O RVDlog+ só funciona porque vocês fazem a operação acontecer.\n\n" +
+      "Que o Natal traga descanso, paz e muita alegria para vocês e suas famílias, e que 2027 venha com saúde, conquistas e ainda mais parceria no nosso dia a dia.\n\n" +
+      "Feliz Natal e um próspero Ano Novo!",
+    assinatura: "Kevyn Mariano",
+    // Sai do ar no dia 4 de janeiro: o 3 é o último dia em que aparece.
+    ate: "2027-01-03",
+    perfis: ["operator"],
+  },
+  {
+    id: "2026-12-boas-festas-portaria",
+    data: "2026-12-15",
+    tipo: "mensagem",
+    titulo: "Obrigado por cuidarem da nossa entrada em 2026!",
+    texto:
+      "Vocês são o primeiro rosto que cada motorista encontra, e o cuidado de vocês no portão faz toda a diferença. Obrigado por cada entrada registrada, cada liberação conferida e pela atenção de todos os dias, faça sol ou faça chuva.\n\n" +
+      "Que o Natal traga paz, saúde e momentos especiais ao lado de quem vocês amam, e que 2027 seja um ano de muitas conquistas e alegrias.\n\n" +
+      "Feliz Natal e um próspero Ano Novo!",
+    assinatura: "Kevyn Mariano",
+    // Sai do ar no dia 4 de janeiro: o 3 é o último dia em que aparece.
+    ate: "2027-01-03",
+    perfis: ["portaria"],
+  },
 ];
 
 /** Para quem nunca fechou a janela: só o que entrou no ar nestes últimos dias. */
