@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `ultimaNovidadeVista` varchar(80);

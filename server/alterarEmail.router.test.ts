@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getUserByEmail: vi.fn(),
   setUserEmail: vi.fn(),
   setUserEmailsDeAviso: vi.fn(),
+  setUltimaNovidadeVista: vi.fn(),
   registrarAvisoDoSistema: vi.fn(),
 }));
 
@@ -109,5 +110,21 @@ describe("e-mails de aviso", () => {
 
   it("só o administrador usa a porta do administrador", async () => {
     await expect(como(usuario("operator", 2)).staff.emailsDeAviso({ userId: 50, emails: ["a@x.com"] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("novidades", () => {
+  it("o fornecedor vê as novidades dele e, ao fechar, elas ficam marcadas como vistas", async () => {
+    const eu = { ...usuario("supplier", 50), ultimaNovidadeVista: null } as unknown as User;
+    const lista = await como(eu).auth.novidades();
+    expect(lista.every(novidade => novidade.perfis.includes("supplier"))).toBe(true);
+    await como(eu).auth.marcarNovidadesVistas();
+    expect(mocks.setUltimaNovidadeVista).toHaveBeenCalledWith({ userId: 50, novidadeId: expect.any(String) });
+  });
+
+  it("quem já viu a última novidade não vê a janela de novo", async () => {
+    const { ultimaNovidade } = await import("../shared/novidades");
+    const eu = { ...usuario("operator", 2), ultimaNovidadeVista: ultimaNovidade() } as unknown as User;
+    expect(await como(eu).auth.novidades()).toEqual([]);
   });
 });

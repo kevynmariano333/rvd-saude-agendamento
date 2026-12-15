@@ -2037,6 +2037,12 @@ export async function setUserRole(input: { userId: number; role: UserRole }) {
   await db.update(users).set({ role: input.role }).where(eq(users.id, input.userId));
 }
 
+export async function setUltimaNovidadeVista(input: { userId: number; novidadeId: string }) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(users).set({ ultimaNovidadeVista: input.novidadeId }).where(eq(users.id, input.userId));
+}
+
 export async function setUserEmailsDeAviso(input: { userId: number; emailsDeAviso: string | null }) {
   const db = await getDb();
   if (!db) return;

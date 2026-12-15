@@ -44,6 +44,7 @@ import { useTheme, type ThemeChoice } from "../contexts/ThemeContext";
 import ChangeNameDialog from "../components/ChangeNameDialog";
 import ChangePasswordDialog from "../components/ChangePasswordDialog";
 import EmailsDeAvisoDialog from "../components/EmailsDeAvisoDialog";
+import NovidadesDialog from "../components/NovidadesDialog";
 import { useLocation } from "wouter";
 import { MARCA } from "@shared/marca";
 import { useEmpresaDoUsuario } from "@/lib/empresaDoUsuario";
@@ -850,6 +851,8 @@ export default function PortalLayout({
       <ChangeNameDialog open={nameOpen} onOpenChange={setNameOpen} currentName={user.name ?? ""} />
       <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
       {role === "supplier" && <EmailsDeAvisoDialog open={avisosAbertos} onOpenChange={setAvisosAbertos} />}
+      {/* "Tivemos atualizações": só aparece quando há novidade que a pessoa ainda não viu. */}
+      <NovidadesDialog />
       {/* O fornecedor entra de vez em quando e não conhece os cantos do
           portal: para ele o botão fica à vista, pequeno e no canto. Quem é de
           dentro passa o dia nesta tela e acha a mesma caixa pelo menu da

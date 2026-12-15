@@ -101,6 +101,7 @@ import {
   setUserRole,
   setUserEmail,
   setUserEmailsDeAviso,
+  setUltimaNovidadeVista,
   setUserEmpresas,
   salvarInscricaoDePush,
   removerInscricaoDePush,
@@ -129,6 +130,7 @@ import { limparFalhas, registrarFalha, segundosDeEspera } from "./loginThrottle"
 import { estadoDasContasDeTeste } from "./contasDeTeste";
 import { createAppointmentValidationToken, readAppointmentValidationToken } from "./appointmentValidation";
 import { destinatariosDoAviso, gravarEmailsDeAviso, lerEmailsDeAviso, prepararEmailsDeAviso } from "../shared/emailsDeAviso";
+import { novidadesNaoVistas, ultimaNovidade } from "../shared/novidades";
 import { buildResetUrl, createResetToken, enderecoDoPortal, hashResetToken, isResetTokenUsable, resetEmailContent, resetTokenExpiry } from "./passwordReset";
 import { caminhoDoEnvio, descricaoDoDestino, isMailerConfigured, remetente, sendMail } from "./_core/mailer";
 import { conteudoDoAcessoLiberado } from "./emailDeAcesso";
@@ -888,6 +890,14 @@ export const appRouter = router({
         await definirSituacaoDoUsuario({ userId: ctx.user.id, situacao: input.situacao });
         return { situacao: input.situacao } as const;
       }),
+    /** O que mudou no portal desde a última vez que esta pessoa fechou a janela de novidades. */
+    novidades: protectedProcedure.query(({ ctx }) => novidadesNaoVistas(ctx.user.role, ctx.user.ultimaNovidadeVista)),
+    /** Fechou a janela: as novidades de agora não aparecem mais para esta pessoa. */
+    marcarNovidadesVistas: protectedProcedure.mutation(async ({ ctx }) => {
+      const ultima = ultimaNovidade();
+      if (ultima) await setUltimaNovidadeVista({ userId: ctx.user.id, novidadeId: ultima });
+      return { ultima };
+    }),
     /** Os e-mails extras que recebem os avisos desta conta de fornecedor. */
     emailsDeAviso: protectedProcedure.query(({ ctx }) => ({
       login: ctx.user.email,

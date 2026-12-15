@@ -134,6 +134,11 @@ export const users = mysqlTable(
      * precisar da senha. Separados por vírgula, no máximo três.
      */
     emailsDeAviso: varchar("emailsDeAviso", { length: 1000 }),
+    /**
+     * A última novidade do portal que esta pessoa já viu (o id da lista em
+     * shared/novidades.ts). A janela de novidades mostra só o que veio depois.
+     */
+    ultimaNovidadeVista: varchar("ultimaNovidadeVista", { length: 80 }),
     accessStatus: mysqlEnum("accessStatus", userAccessStatuses).default("approved").notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

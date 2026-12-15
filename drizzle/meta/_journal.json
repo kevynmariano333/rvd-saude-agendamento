@@ -372,6 +372,13 @@
       "when": 1796851918682,
       "tag": "0052_emails_de_aviso",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "5",
+      "when": 1797345012230,
+      "tag": "0053_novidades_vistas",
+      "breakpoints": true
     }
   ]
 }
