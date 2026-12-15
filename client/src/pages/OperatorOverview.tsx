@@ -115,7 +115,7 @@ export default function OperatorOverview() {
       <CartaoEm3D cor="#782078" icon={PackageCheck} label="Notas recebidas" valor={(data?.receivedCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.receivedTotalCents ?? 0)} variacao={textoDaVariacao(variacaoPercentual(data?.receivedCount ?? 0, data?.anterior.notas ?? 0), comparadoCom)} onClick={() => abrirLista("received")} />
       <CartaoEm3D cor="#2C7FB0" icon={CalendarDays} label="Agendadas" valor={(data?.scheduledCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.scheduledTotalCents ?? 0)} variacao={{ texto: `Confirmadas em ${periodShort}` }} onClick={() => abrirLista("scheduled")} />
       <CartaoEm3D cor="#B8780F" icon={Clock3} label="Pendentes" valor={(data?.pendingCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.pendingTotalCents ?? 0)} variacao={{ texto: data?.pendingBasis ? `Espera média de ${formatDuration(data.averageWaitMinutes)}` : "Nenhuma aguardando" }} onClick={() => abrirLista("pending")} />
-      <CartaoEm3D cor="#1F8A63" icon={CalendarCheck2} label="Chegou no dia do agendamento" valor={pctNoDia === null ? "—" : `${pctNoDia.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} detalhe={noDia?.combinadas ? `${noDia.noDia} de ${noDia.combinadas} entregas agendadas` : "Sem entregas agendadas no período"} variacao={pctNoDia !== null && pctNoDiaAntes !== null ? textoDaVariacao(pctNoDia - pctNoDiaAntes, comparadoCom, "p.p.") : { texto: "Sem base para comparar" }} />
+      <CartaoEm3D cor="#1F8A63" icon={CalendarCheck2} label="Chegou no dia do agendamento" valor={pctNoDia === null ? "—" : `${pctNoDia.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} detalhe={noDia?.combinadas ? `${noDia.combinadas.toLocaleString("pt-BR")} entregas agendadas` : "Sem entregas agendadas no período"} partes={noDia?.combinadas ? [{ rotulo: "No dia agendado", valor: noDia.noDia }, { rotulo: "Em outra data", valor: noDia.combinadas - noDia.noDia }] : undefined} variacao={pctNoDia !== null && pctNoDiaAntes !== null ? textoDaVariacao(pctNoDia - pctNoDiaAntes, comparadoCom, "p.p.") : { texto: "Sem base para comparar" }} />
       <CartaoEm3D cor="#B0365F" icon={ClipboardX} label="Recebidas sem agendamento" valor={pctSemAgendamento === null ? "—" : `${pctSemAgendamento.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} detalhe={data?.semAgendamento.recebidas ? `${data.semAgendamento.notas} de ${data.semAgendamento.recebidas} notas recebidas` : "Sem notas recebidas no período"} variacao={pctSemAgendamento !== null && pctSemAgendamentoAntes !== null ? textoDaVariacao(pctSemAgendamento - pctSemAgendamentoAntes, comparadoCom, "p.p.") : { texto: "Sem base para comparar" }} onClick={() => setLocation("/operador/relatorios/sem-agendamento")} />
     </section>
 
@@ -186,7 +186,7 @@ function escurecer(cor: string, peso: number) {
   return `#${canal(16)}${canal(8)}${canal(0)}`;
 }
 
-function CartaoEm3D({ cor, icon: Icon, label, valor, detalhe, variacao, onClick }: { cor: string; icon: React.ComponentType<{ className?: string }>; label: string; valor: string; detalhe: string; variacao: { texto: string; sentido?: "sobe" | "desce" | "igual" }; onClick?: () => void }) {
+function CartaoEm3D({ cor, icon: Icon, label, valor, detalhe, partes, variacao, onClick }: { cor: string; icon: React.ComponentType<{ className?: string }>; label: string; valor: string; detalhe: string; /** A conta aberta, uma linha por parte, para o número fechar. */ partes?: { rotulo: string; valor: number }[]; variacao: { texto: string; sentido?: "sobe" | "desce" | "igual" }; onClick?: () => void }) {
   const seta = variacao.sentido === "sobe" ? "▲" : variacao.sentido === "desce" ? "▼" : "";
   const Corpo = onClick ? "button" : "div";
   return (
@@ -195,6 +195,11 @@ function CartaoEm3D({ cor, icon: Icon, label, valor, detalhe, variacao, onClick 
       <span className="flex items-start justify-between gap-2"><span className="min-h-[2.6em] text-[10px] font-bold uppercase leading-[1.3] tracking-[0.07em] text-white/85">{label}</span><span className="shrink-0 rounded-lg bg-white/20 p-1.5 shadow-[inset_0_-2px_0_rgba(0,0,0,0.18)]"><Icon className="size-4" /></span></span>
       <span className="mt-3 block font-display text-[2.1rem] font-extrabold leading-none drop-shadow-[0_2px_0_rgba(0,0,0,0.18)]">{valor}</span>
       <span className="mt-1.5 block text-sm font-bold text-white/90">{detalhe}</span>
+      {partes && (
+        <span className="mt-2 block space-y-0.5 rounded-lg bg-black/15 px-2 py-1.5 text-xs">
+          {partes.map(parte => <span key={parte.rotulo} className="flex items-baseline justify-between gap-2"><span className="text-white/85">{parte.rotulo}</span><strong className="font-extrabold">{parte.valor.toLocaleString("pt-BR")}</strong></span>)}
+        </span>
+      )}
       <span className="mt-2 block text-xs text-white/85">{seta && <strong className="mr-1">{seta}</strong>}{variacao.texto}</span>
     </Corpo>
   );
