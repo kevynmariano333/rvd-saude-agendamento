@@ -65,7 +65,8 @@ pnpm build          # build de produção
 
 `DATABASE_URL`, `JWT_SECRET`, `APP_URL`, `S3_BUCKET`, `S3_REGION`,
 `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE`,
-`BREVO_API_KEY`, `RESEND_API_KEY`, `RECEBIMENTO_API_TOKEN`, `BI_LEITURA_TOKEN`.
+`BREVO_API_KEY`, `RESEND_API_KEY`, `RECEBIMENTO_API_TOKEN`, `BI_LEITURA_TOKEN`,
+`MEUDANFE_API_KEY` (integração do Meu Danfe, tela Ferramentas › Meu Danfe do admin).
 Os valores ficam só no Railway.
 
 ## O que já está no ar

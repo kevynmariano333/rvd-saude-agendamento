@@ -123,6 +123,7 @@ import { scryptSync, timingSafeEqual } from "node:crypto";
 import { nanoid } from "nanoid";
 import { storageLerTexto, storagePut } from "./storage";
 import { MAX_XML_BYTES, parseInvoiceXml } from "./xmlInvoice";
+import { baixarPdfDaNota, baixarXmlDaNota, buscarNotaPelaChave, chaveDeAcessoLimpa, converterXmlEmPdf, ErroDoMeuDanfe, meuDanfeConfigurado, MODELOS_DE_PDF } from "./meuDanfe";
 import { ENV } from "./_core/env";
 import { limparFalhas, registrarFalha, segundosDeEspera } from "./loginThrottle";
 import { estadoDasContasDeTeste } from "./contasDeTeste";
@@ -650,6 +651,22 @@ function decodeXmlBase64(value: string) {
     throw new TRPCError({ code: "PAYLOAD_TOO_LARGE", message: "O XML deve ter até 2 MB." });
   }
   return content;
+}
+
+/** O erro do Meu Danfe como erro do tRPC, com a mensagem já pronta para a tela. */
+function erroDoMeuDanfeParaTrpc(erro: unknown): never {
+  if (erro instanceof ErroDoMeuDanfe) {
+    const code = erro.status === 404 ? "NOT_FOUND" : erro.status === 400 ? "BAD_REQUEST" : erro.status >= 500 && erro.status !== 503 ? "INTERNAL_SERVER_ERROR" : "PRECONDITION_FAILED";
+    throw new TRPCError({ code, message: erro.message });
+  }
+  throw erro;
+}
+
+/** A chave de acesso digitada, já no formato da API — ou o erro para a tela. */
+function chaveDoMeuDanfe(texto: string): string {
+  const chave = chaveDeAcessoLimpa(texto);
+  if (!chave) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a chave de acesso completa, com 44 caracteres." });
+  return chave;
 }
 
 export const appRouter = router({
@@ -2559,6 +2576,60 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         await marcarFeedbackLido({ feedbackId: input.feedbackId, adminId: ctx.user.id, lido: input.lido });
         return { ok: true } as const;
+      }),
+  }),
+  /**
+   * Meu Danfe: conversão de XML em PDF, busca de NF-e pela chave e download.
+   *
+   * Só do administrador. A busca pela chave custa R$ 0,03 no Meu Danfe — por
+   * isso cada busca fica no registro do sistema, com quem pediu.
+   */
+  meuDanfe: router({
+    configurado: adminProcedure.query(() => ({ configurado: meuDanfeConfigurado() })),
+    converter: adminProcedure
+      .input(z.object({ xmlBase64: z.string().min(1).max(Math.ceil((MAX_XML_BYTES * 4) / 3) + 8), modelo: z.enum(MODELOS_DE_PDF).default("da") }))
+      .mutation(async ({ input }) => {
+        const bytes = Buffer.from(input.xmlBase64, "base64");
+        if (!bytes.length || bytes.length > MAX_XML_BYTES) throw new TRPCError({ code: "BAD_REQUEST", message: "O XML deve ter até 2 MB." });
+        const xml = bytes.toString("utf8").replace(/^\uFEFF/, "");
+        if (!xml.trimStart().startsWith("<")) throw new TRPCError({ code: "BAD_REQUEST", message: "O arquivo enviado não é um XML." });
+        try {
+          return await converterXmlEmPdf(xml, input.modelo);
+        } catch (erro) {
+          erroDoMeuDanfeParaTrpc(erro);
+        }
+      }),
+    buscar: adminProcedure
+      .input(z.object({ chave: z.string().max(80) }))
+      .mutation(async ({ ctx, input }) => {
+        const chave = chaveDoMeuDanfe(input.chave);
+        try {
+          const busca = await buscarNotaPelaChave(chave);
+          await registrarAvisoDoSistema("meu-danfe-busca", `chave ${chave} · ${busca.status} · pedida pelo usuário ${ctx.user.id}`);
+          return busca;
+        } catch (erro) {
+          erroDoMeuDanfeParaTrpc(erro);
+        }
+      }),
+    baixarPdf: adminProcedure
+      .input(z.object({ chave: z.string().max(80), modelo: z.enum(MODELOS_DE_PDF).default("da") }))
+      .mutation(async ({ input }) => {
+        const chave = chaveDoMeuDanfe(input.chave);
+        try {
+          return await baixarPdfDaNota(chave, input.modelo);
+        } catch (erro) {
+          erroDoMeuDanfeParaTrpc(erro);
+        }
+      }),
+    baixarXml: adminProcedure
+      .input(z.object({ chave: z.string().max(80) }))
+      .mutation(async ({ input }) => {
+        const chave = chaveDoMeuDanfe(input.chave);
+        try {
+          return await baixarXmlDaNota(chave);
+        } catch (erro) {
+          erroDoMeuDanfeParaTrpc(erro);
+        }
       }),
   }),
   staff: router({

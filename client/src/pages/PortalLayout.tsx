@@ -222,7 +222,22 @@ export default function PortalLayout({
   // O "Importar" mora na barra de cima enquanto o acervo está sendo acertado:
   // guardado no menu do perfil ele existia, mas ninguém achava — e é uma tela
   // que está sendo aberta várias vezes por dia. Só o administrador o vê.
-  const importarNav: NavItem[] = isAdmin ? [{ label: "Importar", path: "/operador/importar", icon: DatabaseBackup }] : [];
+  // Com o Meu Danfe, as ferramentas do administrador viraram um menu: dois
+  // itens soltos a mais na barra a faziam passar da largura de um notebook.
+  const importarNav: NavItem[] = isAdmin
+    ? [
+        {
+          label: "Ferramentas",
+          path: "/operador/importar",
+          icon: DatabaseBackup,
+          filhos: [
+            { label: "Importar", path: "/operador/importar" },
+            // Conversão de XML em PDF e download pela chave, pela API do Meu Danfe.
+            { label: "Meu Danfe", path: "/operador/meu-danfe" },
+          ],
+        },
+      ]
+    : [];
   const nav: NavItem[] = isAdmin
     ? [...schedulingNav, ...backlogNav, ...patioNav, ...importarNav]
     : isOperator
