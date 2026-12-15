@@ -7,7 +7,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { homePathFor, isPortalSchedulingDesk, type PortalRole } from "@/lib/portal";
 import LoadingTruck from "@/components/LoadingTruck";
 import { trpc } from "@/lib/trpc";
-import { Boxes, CalendarCheck2, ClipboardX, CalendarDays, Clock3, PackageCheck, Trophy, UsersRound } from "lucide-react";
+import { CalendarCheck2, ClipboardX, CalendarDays, Clock3, PackageCheck, Trophy, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useLocation } from "wouter";
@@ -111,9 +111,8 @@ export default function OperatorOverview() {
       </div>
     </section>
 
-    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <CartaoEm3D cor="#782078" icon={PackageCheck} label="Notas recebidas" valor={(data?.receivedCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.receivedTotalCents ?? 0)} variacao={textoDaVariacao(variacaoPercentual(data?.receivedCount ?? 0, data?.anterior.notas ?? 0), comparadoCom)} onClick={() => abrirLista("received")} />
-      <CartaoEm3D cor="#3A1BD6" icon={Boxes} label="Volumes recebidos" valor={volumesDoPeriodo.toLocaleString("pt-BR")} detalhe={data?.receivedCount ? `${(volumesDoPeriodo / data.receivedCount).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} volumes por nota` : "Sem notas no período"} variacao={textoDaVariacao(variacaoPercentual(volumesDoPeriodo, data?.anterior.volumes ?? 0), comparadoCom)} />
       <CartaoEm3D cor="#2C7FB0" icon={CalendarDays} label="Agendadas" valor={(data?.scheduledCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.scheduledTotalCents ?? 0)} variacao={{ texto: `Confirmadas em ${periodShort}` }} onClick={() => abrirLista("scheduled")} />
       <CartaoEm3D cor="#B8780F" icon={Clock3} label="Pendentes" valor={(data?.pendingCount ?? 0).toLocaleString("pt-BR")} detalhe={formatCurrency(data?.pendingTotalCents ?? 0)} variacao={{ texto: data?.pendingBasis ? `Espera média de ${formatDuration(data.averageWaitMinutes)}` : "Nenhuma aguardando" }} onClick={() => abrirLista("pending")} />
       <CartaoEm3D cor="#1F8A63" icon={CalendarCheck2} label="Chegou no dia do agendamento" valor={pctNoDia === null ? "—" : `${pctNoDia.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`} detalhe={noDia?.combinadas ? `${noDia.noDia} de ${noDia.combinadas} entregas agendadas` : "Sem entregas agendadas no período"} variacao={pctNoDia !== null && pctNoDiaAntes !== null ? textoDaVariacao(pctNoDia - pctNoDiaAntes, comparadoCom, "p.p.") : { texto: "Sem base para comparar" }} />
