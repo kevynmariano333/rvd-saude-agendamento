@@ -111,7 +111,8 @@ export const NOVIDADES: readonly Novidade[] = [
     assinatura: "Kevyn Mariano",
     // Sai do ar no dia 4 de janeiro: o 3 é o último dia em que aparece.
     ate: "2027-01-03",
-    perfis: ["operator"],
+    // O administrador trabalha junto com os operadores: recebe a mesma mensagem.
+    perfis: ["operator", "admin"],
   },
   {
     id: "2026-12-boas-festas-portaria",

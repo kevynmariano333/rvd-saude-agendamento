@@ -40,7 +40,7 @@ describe("novidades", () => {
 
   it("cada equipe recebe a sua mensagem de boas-festas, e só uma", () => {
     const natal = new Date("2026-12-20T12:00:00Z");
-    for (const perfil of ["supplier", "planejador", "operator", "portaria"]) {
+    for (const perfil of ["supplier", "planejador", "operator", "admin", "portaria"]) {
       expect(novidadesNaoVistas(perfil, null, natal).filter(n => n.tipo === "mensagem")).toHaveLength(1);
     }
     expect(novidadesNaoVistas("operacao", null, natal).filter(n => n.tipo === "mensagem")).toHaveLength(0);
@@ -50,5 +50,10 @@ describe("novidades", () => {
     const natal = new Date("2026-12-20T12:00:00Z");
     const ids = novidadesNaoVistas("operator", "2026-12-boas-festas-planejadores", natal).map(n => n.id);
     expect(ids).toEqual(["2026-12-boas-festas-operadores"]);
+  });
+
+  it("o administrador recebe a mesma mensagem dos operadores", () => {
+    const natal = new Date("2026-12-20T12:00:00Z");
+    expect(novidadesNaoVistas("admin", null, natal).filter(n => n.tipo === "mensagem").map(n => n.id)).toEqual(["2026-12-boas-festas-operadores"]);
   });
 });
