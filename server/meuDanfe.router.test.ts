@@ -65,8 +65,15 @@ describe("DANFE da nota pelo Meu Danfe", () => {
     expect(fetchFalso).not.toHaveBeenCalled();
   });
 
-  it("fornecedor e portaria não usam este botão", async () => {
-    await expect(como(usuario("supplier")).meuDanfe.danfeDaNota({ appointmentId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  it("o fornecedor baixa o DANFE da própria nota", async () => {
+    fetchFalso.mockResolvedValue(new Response(JSON.stringify({ name: "NFE.pdf", type: "NFE", format: "BASE64", data: "JVBERi0=" }), { status: 200 }));
+    const dono = { ...usuario("supplier"), id: 50 } as User;
+    await expect(como(dono).meuDanfe.danfeDaNota({ appointmentId: 7 })).resolves.toMatchObject({ pdf: { data: "JVBERi0=" } });
+  });
+
+  it("quem não enxerga a nota não baixa o DANFE dela", async () => {
+    const outroFornecedor = { ...usuario("supplier"), id: 99 } as User;
+    await expect(como(outroFornecedor).meuDanfe.danfeDaNota({ appointmentId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(como(usuario("portaria")).meuDanfe.danfeDaNota({ appointmentId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(fetchFalso).not.toHaveBeenCalled();
   });

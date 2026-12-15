@@ -2580,13 +2580,12 @@ export const appRouter = router({
      * O DANFE de uma nota do portal, a partir do XML que ela trouxe.
      *
      * Fica na linha da nota, no lugar do clipe do XML e do espelho: quem
-     * confere carga quer o DANFE, não o arquivo do sistema. Vale para quem
-     * trabalha na mesa e enxerga a nota.
+     * confere carga quer o DANFE, não o arquivo do sistema. Vale para todo
+     * mundo que enxerga a nota — a mesa da empresa dela e o fornecedor dono.
      */
     danfeDaNota: protectedProcedure
       .input(z.object({ appointmentId: z.number().int().positive(), modelo: z.enum(MODELOS_DE_PDF).default("da") }))
       .mutation(async ({ ctx, input }) => {
-        assertSchedulingDesk(ctx.user.role);
         const appointment = await getAccessibleAppointment(ctx.user, input.appointmentId);
         if (appointment.source === "servico") throw new TRPCError({ code: "BAD_REQUEST", message: "Nota de serviço não tem DANFE." });
         if (!appointment.xmlStorageKey) throw new TRPCError({ code: "NOT_FOUND", message: "Esta nota não tem XML guardado." });
