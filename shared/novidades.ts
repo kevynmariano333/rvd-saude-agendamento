@@ -134,8 +134,7 @@ export const NOVIDADES: readonly Novidade[] = [
     titulo: "Dashboard novo, com índice de recebimento",
     texto:
       "O Dashboard ganhou cartões e gráficos em 3D e o índice de recebimento: média por dia útil, melhor e pior dia, calendário do mês e média por dia da semana. " +
-      "Dá para filtrar por unidade e clicar num dia, num cartão ou numa fatia da rosca para ver o detalhe. " +
-      "O administrador vê LLT, RVD e Amil; operadores e planejadores veem só a empresa em que trabalham.",
+      "Dá para filtrar por unidade e clicar num dia, num cartão ou numa fatia da rosca para ver o detalhe.",
     perfis: MESA,
   },
 ];
