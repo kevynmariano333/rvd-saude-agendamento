@@ -23,6 +23,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  RefreshCw,
   Mail,
   Menu,
   MessageCircle,
@@ -45,6 +46,7 @@ import ChangeNameDialog from "../components/ChangeNameDialog";
 import ChangePasswordDialog from "../components/ChangePasswordDialog";
 import EmailsDeAvisoDialog from "../components/EmailsDeAvisoDialog";
 import NovidadesDialog from "../components/NovidadesDialog";
+import { haVersaoNova } from "@/lib/versaoNova";
 import { useLocation } from "wouter";
 import { MARCA } from "@shared/marca";
 import { useEmpresaDoUsuario } from "@/lib/empresaDoUsuario";
@@ -116,6 +118,9 @@ export default function PortalLayout({
   // consulta por pessoa por minuto o dia inteiro para responder um número que
   // muda uma vez por semana.
   const versaoNoAr = trpc.manutencao.versaoNoAr.useQuery(undefined, { refetchInterval: 600_000, staleTime: 300_000 });
+  // A faixa de versão nova pode ser dispensada até a próxima versão sair.
+  const [versaoDispensada, setVersaoDispensada] = useState<string | null>(null);
+  const versaoNova = haVersaoNova(__VERSAO_DO_APP__, versaoNoAr.data?.commit) && versaoNoAr.data?.commit !== versaoDispensada;
   const unreadCount = notifications.data?.length ?? 0;
 
   // Um caminhão parado no portão espera a Operação aceitar o recebimento, e
@@ -816,6 +821,19 @@ export default function PortalLayout({
 
       <main>
         <div className="mx-auto max-w-[1920px] px-5 py-7 sm:px-8 lg:px-10">
+          {/* Quem deixa o sistema aberto o dia todo fica com a tela antiga depois de um deploy. A faixa avisa, e um clique recarrega. */}
+          {versaoNova && (
+            <div role="status" className="mb-5 flex flex-col gap-3 rounded-2xl border border-rvd-plum/40 bg-rvd-plum-pale px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="flex items-center gap-2 text-sm font-semibold text-rvd-plum">
+                <RefreshCw className="size-4 shrink-0" />
+                Saiu uma versão nova do RVDlog+. Atualize a página para ver as mudanças.
+              </p>
+              <div className="flex shrink-0 gap-2">
+                <Button variant="ghost" onClick={() => setVersaoDispensada(versaoNoAr.data?.commit ?? null)} className="h-9 px-3 text-xs font-bold text-rvd-plum hover:bg-surface">Agora não</Button>
+                <Button onClick={() => window.location.reload()} className="h-9 bg-brand px-4 text-xs font-bold text-white hover:bg-brand/90">Atualizar</Button>
+              </div>
+            </div>
+          )}
           <div className="flex flex-col gap-3 pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{title}</h1>
