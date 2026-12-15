@@ -58,8 +58,8 @@ export const NOVIDADES: readonly Novidade[] = [
   {
     id: "2026-12-15-danfe",
     data: "2026-12-15",
-    titulo: "DANFE direto na nota",
-    texto: "O botão DANFE, na linha de cada nota, baixa o DANFE oficial em PDF com um clique.",
+    titulo: "DANFE e XML direto na nota",
+    texto: "Os botões DANFE e XML, na linha de cada nota, baixam o DANFE oficial em PDF e o XML com um clique.",
     perfis: [...MESA, "supplier"],
   },
 ];
