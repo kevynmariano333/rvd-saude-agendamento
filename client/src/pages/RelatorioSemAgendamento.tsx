@@ -1,4 +1,6 @@
 import { Button } from "@/components/ui/button";
+import FiltroDeEmpresa from "@/components/FiltroDeEmpresa";
+import type { CodigoDaEmpresa } from "@shared/empresas";
 import { homePathFor, type PortalRole } from "@/lib/portal";
 import { baixarPlanilhaSemAgendamento, COLUNAS_DA_NOTA, linhaDaNota } from "@/lib/planilhaSemAgendamento";
 import { DashboardSemAgendamento, DIAS_PADRAO, diasAtras } from "@/components/DashboardSemAgendamento";
@@ -28,8 +30,9 @@ export default function RelatorioSemAgendamento() {
   const [visao, setVisao] = useState<"relatorio" | "dashboard">("relatorio");
   const [desde, setDesde] = useState(() => diasAtras(DIAS_PADRAO - 1));
   const [ate, setAte] = useState(() => formatSaoPauloDateKey(new Date()));
+  const [empresa, setEmpresa] = useState<CodigoDaEmpresa | "">("");
   const consulta = trpc.reports.semAgendamento.useQuery(
-    { desde, ate },
+    { desde, ate, empresa: empresa || undefined },
     { enabled: Boolean(auth.data && PERFIS_COM_ACESSO.includes(auth.data.role as PortalRole)), placeholderData: anterior => anterior },
   );
 
@@ -60,6 +63,7 @@ export default function RelatorioSemAgendamento() {
             </div>
           </div>
           <div className="flex flex-wrap items-end gap-3">
+            <FiltroDeEmpresa value={empresa} onChange={setEmpresa} escuro />
             <label className="flex flex-col gap-1 text-xs font-bold uppercase tracking-wide text-white/75">
               De
               <input type="date" value={desde} max={ate} onChange={evento => setDesde(evento.target.value)} className="h-11 rounded-xl bg-surface px-3 text-sm font-bold text-rvd-plum" />
@@ -82,7 +86,7 @@ export default function RelatorioSemAgendamento() {
       {consulta.isLoading ? (
         <div className="mt-7 panel py-16 text-center font-bold text-rvd-plum">Carregando notas...</div>
       ) : visao === "dashboard" ? (
-        <DashboardSemAgendamento resumo={resumo} periodo={{ desde, ate }} />
+        <DashboardSemAgendamento resumo={resumo} periodo={{ desde, ate }} unidades={consulta.data?.unidades} />
       ) : (
         <section className="mt-7 overflow-hidden panel">
           <div className="flex flex-col gap-3 border-b border-line px-5 py-5 sm:flex-row sm:items-center sm:justify-between">

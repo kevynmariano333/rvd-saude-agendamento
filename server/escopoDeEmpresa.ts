@@ -11,7 +11,8 @@
 // dela já nasce coberta pelo middleware que chama estas funções.
 
 import type { UserRole } from "../drizzle/schema";
-import { lerEmpresas, notaNoEscopo, type EscopoDeEmpresas } from "../shared/empresas";
+import { UNIDADES } from "../shared/recipients";
+import { empresaPorCodigo, lerEmpresas, notaNoEscopo, type EscopoDeEmpresas } from "../shared/empresas";
 
 export type UsuarioDeEmpresa = { role: UserRole; empresasOperadas?: string | null };
 
@@ -39,4 +40,23 @@ export function empresasDoUsuario(user: UsuarioDeEmpresa): EscopoDeEmpresas {
 /** Esta nota, pelo CNPJ de quem a recebe, está dentro do que o usuário atende? */
 export function usuarioAtendeANota(user: UsuarioDeEmpresa, recipientCnpj: string | null | undefined): boolean {
   return notaNoEscopo(empresasDoUsuario(user), recipientCnpj);
+}
+
+/**
+ * O recorte quando a pessoa escolhe uma empresa no filtro da tela.
+ *
+ * A escolha só estreita: quem atende a RVD e pede a LLT continua vendo a RVD,
+ * e não a LLT. Sem escolha, ou com uma que não existe, vale o acesso inteiro.
+ */
+export function empresasEscolhidas(user: UsuarioDeEmpresa, escolhida?: string | null): EscopoDeEmpresas {
+  const acesso = empresasDoUsuario(user);
+  const codigo = empresaPorCodigo(escolhida)?.codigo;
+  if (!codigo) return acesso;
+  if (!acesso) return [codigo];
+  return acesso.includes(codigo) ? [codigo] : acesso;
+}
+
+/** As siglas das unidades dentro de um recorte, na ordem do cadastro. */
+export function siglasNoEscopo(escopo: EscopoDeEmpresas): string[] {
+  return UNIDADES.filter(unidade => !escopo || escopo.includes(unidade.empresa)).map(unidade => unidade.sigla);
 }

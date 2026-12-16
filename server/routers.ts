@@ -144,7 +144,7 @@ import { conteudoDoAgendamento } from "./emailDeAgendamento";
 import { conteudoDaRecusa } from "./emailDeRecusa";
 import { isWithinScope } from "./supplierScope";
 import { idsNoEscopo, podeVerNota, type UsuarioComEscopo } from "./escopoDeNotas";
-import { empresasDoUsuario, usuarioAtendeANota } from "./escopoDeEmpresa";
+import { empresasDoUsuario, usuarioAtendeANota, empresasEscolhidas, siglasNoEscopo } from "./escopoDeEmpresa";
 import { cargoExisteNasEmpresas, ehCargoDeMesa, empresaDoCnpj, EMPRESAS, lerEmpresas, recursosDaNota, recursosDasEmpresas, type CodigoDaEmpresa } from "../shared/empresas";
 import { contarAgendamentos } from "./db";
 import { apagarNotaRegistrando, backupConhecido, backupsDisponiveis, excluirNotaRepetida, limparAvisos, limparCopiasRepetidas, notaJaRegistrada, notasRepetidas, ultimasTentativasDeBackup, ultimoBackupConcluido } from "./db";
@@ -2338,16 +2338,19 @@ export const appRouter = router({
      * dashboard. Cada empresa vê só as próprias notas.
      */
     semAgendamento: protectedProcedure
-      .input(z.object({ desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).optional())
+      .input(z.object({ desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), empresa: z.enum(["amil", "rvd", "llt"]).optional() }).optional())
       .query(async ({ ctx, input }) => {
         assertSchedulingDesk(ctx.user.role);
+        const empresas = empresasEscolhidas(ctx.user, input?.empresa);
         const linhas = await listarRecebimentosSemAgendamento({
-          empresas: empresasDoUsuario(ctx.user),
+          empresas,
           inicio: input?.desde ? new Date(`${input.desde}T00:00:00-03:00`) : undefined,
           fim: input?.ate ? new Date(`${input.ate}T23:59:59.999-03:00`) : undefined,
         });
         const notas = linhas.map(notaSemAgendamento).filter((nota): nota is NotaSemAgendamento => nota !== null);
-        return { notas, resumo: resumoSemAgendamento(notas) };
+        // As unidades de quem olha, mesmo as sem nota no período: o ranking da
+        // LLT aparece vazio para quem atende a LLT, e não some.
+        return { notas, resumo: resumoSemAgendamento(notas), unidades: siglasNoEscopo(empresas) };
       }),
   }),
   internalNotes: router({
@@ -2879,12 +2882,12 @@ export const appRouter = router({
       }),
   }),
   analytics: router({
-    dashboard: protectedProcedure.input(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(2020).max(2100), day: z.number().int().min(1).max(31).optional(), unidade: z.string().trim().max(10).optional() })).query(async ({ ctx, input }) => {
+    dashboard: protectedProcedure.input(z.object({ month: z.number().int().min(1).max(12), year: z.number().int().min(2020).max(2100), day: z.number().int().min(1).max(31).optional(), unidade: z.string().trim().max(10).optional(), empresa: z.enum(["amil", "rvd", "llt"]).optional() })).query(async ({ ctx, input }) => {
       assertSchedulingDesk(ctx.user.role);
       // O painel é da empresa que a pessoa atende: ela não lê o volume, o
       // ranking nem o tempo de espera de outra. O corte vale na consulta e de
       // novo na conta — a segunda é a que garante, se a primeira mudar.
-      const empresas = empresasDoUsuario(ctx.user);
+      const empresas = empresasEscolhidas(ctx.user, input.empresa);
       const [todas, furadas] = await Promise.all([listAppointments({ empresas }), datasFuradasPorNota()]);
       const items = todas
         .filter(item => item.status !== "backlog")

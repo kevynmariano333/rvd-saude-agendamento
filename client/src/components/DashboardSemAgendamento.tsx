@@ -6,6 +6,7 @@ import { Building2, FileWarning } from "lucide-react";
 import { useLocation } from "wouter";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { RankingDaUnidade, ResumoSemAgendamento } from "@shared/recebimentoSemAgendamento";
+import type { CodigoDaEmpresa } from "@shared/empresas";
 
 /** Quantos dias o painel olha quando ninguém escolheu período. */
 export const DIAS_PADRAO = 30;
@@ -22,13 +23,13 @@ export function diasAtras(dias: number) {
  * O painel de sem agendamento na tela do operador. Usa o mesmo mês, ano e dia
  * que a visão geral mostra, para os dois falarem do mesmo período.
  */
-export function PainelDeSemAgendamento({ month, year, day }: { month: number; year: number; day: number }) {
+export function PainelDeSemAgendamento({ month, year, day, empresa }: { month: number; year: number; day: number; empresa?: CodigoDaEmpresa | "" }) {
   const [, setLocation] = useLocation();
   const mes = String(month).padStart(2, "0");
   const ultimoDia = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const desde = day > 0 ? `${year}-${mes}-${String(day).padStart(2, "0")}` : `${year}-${mes}-01`;
   const ate = day > 0 ? desde : `${year}-${mes}-${String(ultimoDia).padStart(2, "0")}`;
-  const consulta = trpc.reports.semAgendamento.useQuery({ desde, ate });
+  const consulta = trpc.reports.semAgendamento.useQuery({ desde, ate, empresa: empresa || undefined }, { placeholderData: anterior => anterior });
   const rotuloDoPeriodo = day > 0 ? `${String(day).padStart(2, "0")}/${mes}/${year}` : `${mes}/${year}`;
   return (
     <section className="space-y-4">
@@ -45,7 +46,7 @@ export function PainelDeSemAgendamento({ month, year, day }: { month: number; ye
       {consulta.isLoading || !consulta.data ? (
         <div className="panel py-16 text-center font-bold text-rvd-plum">Carregando notas sem agendamento...</div>
       ) : (
-        <DashboardSemAgendamento resumo={consulta.data.resumo} periodo={{ desde, ate }} />
+        <DashboardSemAgendamento resumo={consulta.data.resumo} periodo={{ desde, ate }} unidades={consulta.data.unidades} />
       )}
     </section>
   );
@@ -57,11 +58,11 @@ function diaCurto(data: string) {
 }
 
 /** O nome que a equipe usa para cada unidade da Amil nos filtros. */
-const NOME_DA_UNIDADE: Record<string, string> = { HSH: "Hospital", MSH: "Maternidade" };
+const NOME_DA_UNIDADE: Record<string, string> = { HSH: "Hospital", MSH: "Maternidade", RVD: "RVD", LLT: "LLT" };
 
 /** As cores de cada unidade no gráfico: a frente, a tampa de cima e a lateral, para dar volume. */
 /** As cores das unidades da Amil: azul forte para o Hospital, azul bebê para a Maternidade. */
-const COR_DA_UNIDADE: Record<string, string> = { HSH: "#4B2BFF", MSH: "#8DD3F5" };
+const COR_DA_UNIDADE: Record<string, string> = { HSH: "#4B2BFF", MSH: "#8DD3F5", RVD: "#B07CD8", LLT: "#D9A441" };
 const COR_PADRAO = "#8B93A6";
 
 /** O número do dia em cima da coluna empilhada, centralizado. */
@@ -74,7 +75,13 @@ function TotalDoDia(entrada: unknown) {
   );
 }
 
-export function DashboardSemAgendamento({ resumo, periodo }: { resumo: ResumoSemAgendamento; periodo: { desde: string; ate: string } }) {
+export function DashboardSemAgendamento({ resumo, periodo, unidades }: { resumo: ResumoSemAgendamento; periodo: { desde: string; ate: string }; /** As unidades de quem olha: cada uma ganha o seu ranking, mesmo sem nota. */ unidades?: string[] }) {
+  const rankings: RankingDaUnidade[] = unidades
+    ? [
+        ...unidades.map(unidade => resumo.ranking.find(grupo => grupo.unidade === unidade) ?? { unidade, total: 0, fornecedores: [] }),
+        ...resumo.ranking.filter(grupo => !unidades.includes(grupo.unidade)),
+      ]
+    : resumo.ranking;
   const unidadesNoGrafico = resumo.porUnidade.map(item => item.unidade);
   const [unidadesOcultas, setUnidadesOcultas] = useState<string[]>([]);
   const alternarUnidade = (unidade: string) =>
@@ -142,7 +149,7 @@ export function DashboardSemAgendamento({ resumo, periodo }: { resumo: ResumoSem
       </section>
 
       <section className="grid gap-4 xl:grid-cols-2">
-        {resumo.ranking.length ? resumo.ranking.map(grupo => <RankingDaUnidade key={grupo.unidade} grupo={grupo} />) : (
+        {rankings.length ? rankings.map(grupo => <RankingDaUnidade key={grupo.unidade} grupo={grupo} />) : (
           <section className="panel p-4 shadow-sm sm:p-5 xl:col-span-2">
             <p className="text-sm text-ink-soft">Nenhum fornecedor no período.</p>
           </section>
@@ -164,6 +171,7 @@ function RankingDaUnidade({ grupo }: { grupo: RankingDaUnidade }) {
         </div>
         <span className="rounded-xl bg-rvd-plum-pale px-3 py-1.5 text-xs font-bold text-rvd-plum">{grupo.total} nota(s)</span>
       </div>
+      {!grupo.fornecedores.length && <p className="mt-4 rounded-xl bg-canvas px-4 py-6 text-center text-sm font-bold text-ink-soft">Nenhuma nota sem agendamento no período.</p>}
       <ol className="mt-3 divide-y divide-line">
         {grupo.fornecedores.map((item, indice) => (
           <li key={item.fornecedor} className="py-2 first:pt-0 last:pb-0" title={`${item.fornecedor}: ${item.quantidade} nota(s)`}>

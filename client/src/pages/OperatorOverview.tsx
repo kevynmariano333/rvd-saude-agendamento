@@ -1,6 +1,8 @@
 import { faixaDaNota, MINIMO_PARA_RANQUEAR, type NotaDoFornecedor } from "@shared/qualificacaoDoFornecedor";
 import { indiceDoMes, nomeDoDiaDaSemana, variacaoPercentual } from "@shared/indiceDeRecebimento";
 import { PainelDeSemAgendamento } from "@/components/DashboardSemAgendamento";
+import FiltroDeEmpresa from "@/components/FiltroDeEmpresa";
+import type { CodigoDaEmpresa } from "@shared/empresas";
 import { BarraEm3D, barraEm3DStyle, RotuloEm3D } from "@/components/BarraEm3D";
 import { SegmentedControl } from "@/components/PortalKit";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -26,6 +28,10 @@ export default function OperatorOverview() {
   const [day, setDay] = useState(0);
   // Uma unidade recorta o painel inteiro; vazio é a empresa toda.
   const [unidade, setUnidade] = useState("");
+  // Amil, RVD ou LLT, para quem atende mais de uma. Trocar de empresa limpa a
+  // unidade: a unidade escolhida antes pode não ser da empresa nova.
+  const [empresa, setEmpresaEscolhida] = useState<CodigoDaEmpresa | "">("");
+  const setEmpresa = (valor: CodigoDaEmpresa | "") => { setEmpresaEscolhida(valor); setUnidade(""); };
   // O mesmo gráfico em duas escalas: o mês por dia, e o ano por mês.
   const [chartScale, setChartScale] = useState<"dia" | "mes">("dia");
   // Clicar numa unidade na legenda esconde ou mostra a sua série no gráfico.
@@ -53,7 +59,7 @@ export default function OperatorOverview() {
   const chartInk = theme === "dark"
     ? { grid: "#2A303D", axis: "#A6AEC1", axisFaint: "#7C8497", bar: "#3FA47D", barMuted: "#22382F", label: "#58BE97", cursor: "#1E222C", tooltipBg: "#191D27", tooltipLine: "#2A303D", media: "#D58BD5" }
     : { grid: "#E5E8EF", axis: "#5A6275", axisFaint: "#8B93A6", bar: "#39c99b", barMuted: "#cfe9dd", label: "#169b75", cursor: "#F6F7FA", tooltipBg: "#FFFFFF", tooltipLine: "#E5E8EF", media: "#782078" };
-  const analytics = trpc.analytics.dashboard.useQuery({ month, year, day: day || undefined, unidade: unidade || undefined }, { placeholderData: anterior => anterior });
+  const analytics = trpc.analytics.dashboard.useQuery({ month, year, day: day || undefined, unidade: unidade || undefined, empresa: empresa || undefined }, { placeholderData: anterior => anterior });
   const logout = trpc.auth.logout.useMutation({ onSuccess: () => setLocation("/") });
   const daysInMonth = new Date(year, month, 0).getDate();
   // Trocar de mês pode deixar para trás um dia que lá não existe — 31 vindo de
@@ -103,6 +109,7 @@ export default function OperatorOverview() {
     <section className="flex flex-col gap-4 panel p-4 shadow-sm sm:p-5 xl:flex-row xl:items-center xl:justify-between">
       <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-faint">Visão operacional{unidade ? ` · ${unidade}` : ""}</p><h2 className="mt-1 font-display text-2xl font-extrabold text-ink first-letter:uppercase">{periodLabel}</h2></div>
       <div className="flex flex-wrap items-center gap-2">
+        <FiltroDeEmpresa value={empresa} onChange={setEmpresa} />
         {unidadesDoFiltro.length > 1 && <div className="flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1" role="group" aria-label="Unidade">
           <ChipDeUnidade ativo={!unidade} onClick={() => setUnidade("")}>Todas</ChipDeUnidade>
           {unidadesDoFiltro.map(sigla => <ChipDeUnidade key={sigla} ativo={unidade === sigla} cor={coresDasUnidades[sigla]} onClick={() => setUnidade(atual => (atual === sigla ? "" : sigla))}>{sigla}</ChipDeUnidade>)}
@@ -164,7 +171,7 @@ export default function OperatorOverview() {
     {(data?.receivedPorUnidade ?? []).some(item => item.notas > 0 || item.notasAntes > 0) && <DesempenhoPorUnidade linhas={data?.receivedPorUnidade ?? []} dias={diasDoMes} cores={coresDasUnidades} diasUteis={chartScale === "dia" || !day ? indice.diasUteis : 0} mostrarMedia={!day} comparadoCom={comparadoCom} onEscolher={sigla => setUnidade(atual => (atual === sigla ? "" : sigla))} />}
 
     <section className="panel p-4 shadow-sm sm:p-5"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-ink-faint">Fornecedores</p><h2 className="mt-1 font-display text-xl font-extrabold text-ink">{visaoDoRanking === "volume" ? "Notas recebidas no período" : "Qualificação no período"}</h2></div><span className="rounded-xl bg-rvd-plum-pale p-2.5 text-rvd-plum"><Trophy className="size-5" /></span></div><SegmentedControl value={visaoDoRanking} onChange={setVisaoDoRanking} options={[{ value: "qualificacao", label: "Qualificação" }, { value: "volume", label: "Volume" }]} className="mt-4" />{visaoDoRanking === "volume" ? (data?.topSuppliers.length ? <ol className="mt-3 divide-y divide-line">{data.topSuppliers.map((supplier, index) => <li key={supplier.name} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-rvd-plum-pale text-sm font-extrabold text-rvd-plum">{index + 1}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-rvd-plum">{supplier.name}</span><span className="mt-1 block h-1.5 rounded-full bg-sunken"><span className="block h-1.5 rounded-full" style={{ width: `${(supplier.notesReceived / data.topSuppliers[0].notesReceived) * 100}%`, ...barraEm3DStyle("#782078") }} /></span></span><span className="text-right"><span className="block text-lg font-extrabold text-rvd-plum">{supplier.notesReceived}</span><span className="block text-[10px] font-bold uppercase tracking-wide text-ink-soft">notas</span></span></li>)}</ol> : <EmptyRanking month={periodLabel} />) : <RankingDeQualificacao linhas={data?.qualificacao ?? []} periodo={periodLabel} />}</section>
-    <PainelDeSemAgendamento month={month} year={year} day={day} /></div></PortalLayout>;
+    <PainelDeSemAgendamento month={month} year={year} day={day} empresa={empresa} /></div></PortalLayout>;
 }
 
 /** "vs. 1–15 de nov." no mês, "vs. 15/11" num dia. */
