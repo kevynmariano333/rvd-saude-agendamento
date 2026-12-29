@@ -1,3 +1,4 @@
+import { cabeNoLimite, PDF_DA_NOTA_DE_SERVICO_MB } from "@shared/limitesDeArquivo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,11 @@ import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 
 const PEDIDO_DIGITOS = 10;
+
+function pdfGrandeDemais(arquivo: File) {
+  const mb = (arquivo.size / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  return `O PDF tem ${mb} MB e o limite é ${PDF_DA_NOTA_DE_SERVICO_MB} MB. Reduza o arquivo ou registre a nota sem o PDF.`;
+}
 
 function lerBase64(arquivo: File) {
   return new Promise<string>((resolve, reject) => {
@@ -59,6 +65,7 @@ export default function NotaDeServicoDialog({ open, onOpenChange, onCriada }: { 
     if (!limpos.length) return toast.error("Informe ao menos um pedido de compra.");
     const curto = limpos.find(pedido => pedido.length !== PEDIDO_DIGITOS);
     if (curto) return toast.error(`O pedido ${curto} não tem ${PEDIDO_DIGITOS} dígitos.`);
+    if (pdf && !cabeNoLimite(pdf.size, PDF_DA_NOTA_DE_SERVICO_MB)) return toast.error(pdfGrandeDemais(pdf));
     try {
       registrar.mutate({
         supplierId: Number(supplierId),
@@ -164,7 +171,18 @@ export default function NotaDeServicoDialog({ open, onOpenChange, onCriada }: { 
             <Label htmlFor="servico-pdf" className="text-[11px] font-bold uppercase tracking-wide text-ink-soft">PDF da nota <span className="font-normal normal-case text-ink-faint">(opcional)</span></Label>
             <div className="mt-2 flex items-center gap-3">
               <Paperclip className="size-4 text-rvd-plum" />
-              <Input id="servico-pdf" type="file" accept="application/pdf,.pdf" onChange={evento => setPdf(evento.target.files?.[0] ?? null)} className="h-11 cursor-pointer border-line bg-surface text-rvd-plum" />
+              <Input id="servico-pdf" type="file" accept="application/pdf,.pdf" onChange={evento => {
+                const arquivo = evento.target.files?.[0] ?? null;
+                // Avisa na hora, e não só ao clicar em Registrar: assim a pessoa
+                // troca o arquivo antes de preencher o resto.
+                if (arquivo && !cabeNoLimite(arquivo.size, PDF_DA_NOTA_DE_SERVICO_MB)) {
+                  toast.error(pdfGrandeDemais(arquivo));
+                  evento.target.value = "";
+                  setPdf(null);
+                  return;
+                }
+                setPdf(arquivo);
+              }} className="h-11 cursor-pointer border-line bg-surface text-rvd-plum" />
             </div>
             {pdf && <p className="mt-1 truncate text-[11px] font-bold text-rvd-plum">{pdf.name}</p>}
           </div>

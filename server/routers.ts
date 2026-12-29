@@ -1,3 +1,4 @@
+import { base64Maximo, PDF_DA_NOTA_DE_SERVICO_MB } from "../shared/limitesDeArquivo";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import {
@@ -1127,7 +1128,7 @@ export const appRouter = router({
           invoiceNumber: z.string().trim().min(1).max(100),
           scheduledFor: z.string().datetime({ offset: true }),
           purchaseOrders: z.array(z.string().trim()).min(1, "Informe ao menos um pedido."),
-          documentBase64: z.string().max(12_000_000).nullish(),
+          documentBase64: z.string().max(base64Maximo(PDF_DA_NOTA_DE_SERVICO_MB), `O PDF passa de ${PDF_DA_NOTA_DE_SERVICO_MB} MB. Reduza o arquivo ou registre a nota sem o PDF.`).nullish(),
           documentFileName: z.string().max(255).nullish(),
         })
       )
